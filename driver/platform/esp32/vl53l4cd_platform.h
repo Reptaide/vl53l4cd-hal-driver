@@ -24,10 +24,10 @@ extern "C" {
      * @param[in] bus_handle            Handle del bus I2C.
      * @param[in] i2c_address           Indirizzo I2C del dispositivo.
      * @param[in] i2c_scl_speed         Velocità di clock del dispositivo sul bus I2C.
-     * @param[in] i2c_timeout           Valore del timeout I2C del dispositivo
+     * @param[in] i2c_timeout           Valore del timeout I2C del dispositivo.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
-     * @retval VL53L4CD_ERR_FAIL        Errore nella configurazione dell'ISR o del pin.
+     * @retval VL53L4CD_ERR_FAIL        Errore nell'aggiunta del dispositivo sul bus I2C.
      */
     vl53l4cd_err_t vl53l4cd_init_hal(
         vl53l4cd_t *device,
@@ -44,7 +44,7 @@ extern "C" {
      * @param[in] xshut_pin             Valore del pin di alimentazione.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
-     * @retval VL53L4CD_ERR_FAIL        Errore nella configurazione dell'ISR o del pin.
+     * @retval VL53L4CD_ERR_FAIL        Errore nella configurazione del pin.
      */
     vl53l4cd_err_t vl53l4cd_hal_setup_xshut(vl53l4cd_t *device, const uint8_t xshut_pin);
 

@@ -188,11 +188,11 @@ static vl53l4cd_err_t update_i2c_address(void *handle, const uint8_t address)
 /**
  * @brief Implementa la logica per impostare lo stato logico di un pin tramite ESP32.
  *
- * @param[in] pin                   Dispositivo VL53L4CD.
- * @param[in] value                 Nuovo indirizzo I2C.
+ * @param[in] pin                   Numero del pin.
+ * @param[in] value                 Livello logico del pin (0: basso, 1: alto).
  * @retval VL53L4CD_ERR_OK          Successo.
  * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
- * @retval VL53L4CD_ERR_FAIL        Errore durante la ricezione dei dati.
+ * @retval VL53L4CD_ERR_FAIL        Errore di scrittura del livello del pin.
  */
 static vl53l4cd_err_t set_gpio_state(const uint8_t pin, const uint8_t value)
 {
@@ -204,7 +204,7 @@ static vl53l4cd_err_t set_gpio_state(const uint8_t pin, const uint8_t value)
     esp_err_t status = gpio_set_level((gpio_num_t)pin, value);
 
     if (status != ESP_OK)
-        return VL53L4CD_ERR_INVALID_ARG;
+        return VL53L4CD_ERR_FAIL;
 
     return VL53L4CD_ERR_OK;
 }
