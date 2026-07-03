@@ -31,7 +31,7 @@ static const char *TAG = "main";
 static QueueHandle_t vl53l4cd_sensor_queue = NULL;
 
 // Definisce gli indirizzi I2C dei dispositivi
-static const uint8_t I2C_ADDRESSES[VL53L4CD_NUM_SENSOR] = {0x29, 0x30};
+static const uint8_t I2C_ADDRESSES[VL53L4CD_NUM_SENSOR] = {0x2A, 0x2B};
 
 // Definisce i pin di alimentazione dei dispositivi
 static const uint8_t XSHUT_PINS[VL53L4CD_NUM_SENSOR] = {14, 12};
