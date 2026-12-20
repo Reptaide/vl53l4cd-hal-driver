@@ -26,37 +26,37 @@
 /**
  * @brief Definizione dei registri.
  */
-static const uint16_t REG_SOFT_RESET = 0x0000;
-static const uint16_t REG_I2C_SLAVE_DEVICE_ADDRESS = 0x0001;
+static const uint16_t REG_SOFT_RESET                           = 0x0000;
+static const uint16_t REG_I2C_SLAVE_DEVICE_ADDRESS             = 0x0001;
 static const uint16_t REG_VHV_CONFIG_TIMEOUT_MACROP_LOOP_BOUND = 0x0008;
-static const uint16_t REG_XTALK_PLANE_OFFSET_KCPS = 0x0016;
-static const uint16_t REG_XTALK_X_PLANE_GRADIENT_KCPS = 0x0018;
-static const uint16_t REG_XTALK_Y_PLANE_GRADIENT_KCPS = 0x001A;
-static const uint16_t REG_RANGE_OFFSET_MM = 0x001E;
-static const uint16_t REG_INNER_OFFSET_MM = 0x0020;
-static const uint16_t REG_OUTER_OFFSET_MM = 0x0022;
-static const uint16_t REG_I2C_FAST_MODE_PLUS = 0x002D;
-static const uint16_t REG_GPIO_HV_MUX_CTRL = 0x0030;
-static const uint16_t REG_GPIO_TIO_HV_STATUS = 0x0031;
-static const uint16_t REG_SYSTEM_INTERRUPT = 0x0046;
-static const uint16_t REG_RANGE_CONFIG_A = 0x005E;
-static const uint16_t REG_RANGE_CONFIG_B = 0x0061;
-static const uint16_t REG_RANGE_CONFIG_SIGMA_THRESH = 0x0064;
-static const uint16_t REG_MIN_COUNT_RATE_RTN_LIMIT_MCPS = 0x0066;
-static const uint16_t REG_INTERMEASUREMENT_MS = 0x006C;
-static const uint16_t REG_THRESH_HIGH = 0x0072;
-static const uint16_t REG_THRESH_LOW = 0x0074;
-static const uint16_t REG_SYSTEM_INTERRUPT_CLEAR = 0x0086;
-static const uint16_t REG_SYSTEM_START = 0x0087;
-static const uint16_t REG_RESULT_RANGE_STATUS = 0x0089;
-static const uint16_t REG_RESULT_SPAD_NB = 0x008C;
-static const uint16_t REG_RESULT_SIGNAL_RATE = 0x008E;
-static const uint16_t REG_RESULT_AMBIENT_RATE = 0x0090;
-static const uint16_t REG_RESULT_SIGMA = 0x0092;
-static const uint16_t REG_RESULT_DISTANCE = 0x0096;
-static const uint16_t REG_RESULT_OSC_CALIBRATE_VAL = 0x00DE;
-static const uint16_t REG_FIRMWARE_SYSTEM_STATUS = 0x00E5;
-static const uint16_t REG_IDENTIFICATION_MODEL_ID = 0x010F;
+static const uint16_t REG_XTALK_PLANE_OFFSET_KCPS              = 0x0016;
+static const uint16_t REG_XTALK_X_PLANE_GRADIENT_KCPS          = 0x0018;
+static const uint16_t REG_XTALK_Y_PLANE_GRADIENT_KCPS          = 0x001A;
+static const uint16_t REG_RANGE_OFFSET_MM                      = 0x001E;
+static const uint16_t REG_INNER_OFFSET_MM                      = 0x0020;
+static const uint16_t REG_OUTER_OFFSET_MM                      = 0x0022;
+static const uint16_t REG_I2C_FAST_MODE_PLUS                   = 0x002D;
+static const uint16_t REG_GPIO_HV_MUX_CTRL                     = 0x0030;
+static const uint16_t REG_GPIO_TIO_HV_STATUS                   = 0x0031;
+static const uint16_t REG_SYSTEM_INTERRUPT                     = 0x0046;
+static const uint16_t REG_RANGE_CONFIG_A                       = 0x005E;
+static const uint16_t REG_RANGE_CONFIG_B                       = 0x0061;
+static const uint16_t REG_RANGE_CONFIG_SIGMA_THRESH            = 0x0064;
+static const uint16_t REG_MIN_COUNT_RATE_RTN_LIMIT_MCPS        = 0x0066;
+static const uint16_t REG_INTERMEASUREMENT_MS                  = 0x006C;
+static const uint16_t REG_THRESH_HIGH                          = 0x0072;
+static const uint16_t REG_THRESH_LOW                           = 0x0074;
+static const uint16_t REG_SYSTEM_INTERRUPT_CLEAR               = 0x0086;
+static const uint16_t REG_SYSTEM_START                         = 0x0087;
+static const uint16_t REG_RESULT_RANGE_STATUS                  = 0x0089;
+static const uint16_t REG_RESULT_SPAD_NB                       = 0x008C;
+static const uint16_t REG_RESULT_SIGNAL_RATE                   = 0x008E;
+static const uint16_t REG_RESULT_AMBIENT_RATE                  = 0x0090;
+static const uint16_t REG_RESULT_SIGMA                         = 0x0092;
+static const uint16_t REG_RESULT_DISTANCE                      = 0x0096;
+static const uint16_t REG_RESULT_OSC_CALIBRATE_VAL             = 0x00DE;
+static const uint16_t REG_FIRMWARE_SYSTEM_STATUS               = 0x00E5;
+static const uint16_t REG_IDENTIFICATION_MODEL_ID              = 0x010F;
 
 // Questo è l'indirizzo univoco per il sensore VL53L4CD
 static const uint16_t VL53L4CD_SENSOR_ID = 0xEBAA;
@@ -614,11 +614,11 @@ vl53l4cd_err_t vl53l4cd_get_result(vl53l4cd_t *device, vl53l4cd_result_t *result
         return VL53L4CD_ERR_FAIL;
     }
 
-    result->signal_rate_kcps = ((uint16_t)buffer[5] << 8 | (uint16_t)buffer[6]) * 8;
-    result->ambient_rate_kcps = ((uint16_t)buffer[7] << 8 | (uint16_t)buffer[8]) * 8;
-    result->sigma_mm = ((uint16_t)buffer[9] << 8 | (uint16_t)buffer[10]) / 4;
-    result->distance_mm = (uint16_t)buffer[13] << 8 | (uint16_t)buffer[14];
-    result->signal_per_spad_kcps = result->signal_rate_kcps / result->number_of_spad;
+    result->signal_rate_kcps      = ((uint16_t)buffer[5] << 8 | (uint16_t)buffer[6]) * 8;
+    result->ambient_rate_kcps     = ((uint16_t)buffer[7] << 8 | (uint16_t)buffer[8]) * 8;
+    result->sigma_mm              = ((uint16_t)buffer[9] << 8 | (uint16_t)buffer[10]) / 4;
+    result->distance_mm           = (uint16_t)buffer[13] << 8 | (uint16_t)buffer[14];
+    result->signal_per_spad_kcps  = result->signal_rate_kcps / result->number_of_spad;
     result->ambient_per_spad_kcps = result->ambient_rate_kcps / result->number_of_spad;
 
     return VL53L4CD_ERR_OK;
@@ -648,7 +648,7 @@ vl53l4cd_err_t vl53l4cd_get_range_timing(
 
     clock_pll &= 0x03FF;
     clock_pll_factor *= (float)clock_pll;
-    clock_pll = (uint16_t)clock_pll_factor;
+    clock_pll             = (uint16_t)clock_pll_factor;
     *inter_measurement_ms = (uint16_t)(temp / clock_pll);
 
     // ===============================
@@ -660,9 +660,9 @@ vl53l4cd_err_t vl53l4cd_get_range_timing(
     VL53L4CD_ERROR_CHECK(read_register_16(device, REG_RANGE_CONFIG_A, &range_config_macrop_high));
 
     macro_period_us = (2304 * (0x40000000 / osc_frequency)) >> 6;
-    ls_byte = (range_config_macrop_high & 0x00FF) << 4;
-    ms_byte = (range_config_macrop_high & 0xFF00) >> 8;
-    ms_byte = 0x04 - (ms_byte - 1) - 1;
+    ls_byte         = (range_config_macrop_high & 0x00FF) << 4;
+    ms_byte         = (range_config_macrop_high & 0xFF00) >> 8;
+    ms_byte         = 0x04 - (ms_byte - 1) - 1;
 
     macro_period_us *= 16;
     *timing_budget_ms =
@@ -744,7 +744,7 @@ vl53l4cd_err_t vl53l4cd_set_range_timing(
 
     ms_byte = 0;
     timing_budget_us <<= 12;
-    temp = macro_period_us * 16;
+    temp    = macro_period_us * 16;
     ls_byte = ((timing_budget_us + ((temp >> 6) >> 1)) / (temp >> 6)) - 1;
 
     while ((ls_byte & 0xFFFFFF00U) > 0)
@@ -757,7 +757,7 @@ vl53l4cd_err_t vl53l4cd_set_range_timing(
     VL53L4CD_ERROR_CHECK(write_register_16(device, REG_RANGE_CONFIG_A, ms_byte));
 
     ms_byte = 0;
-    temp = macro_period_us * 12;
+    temp    = macro_period_us * 12;
     ls_byte = ((timing_budget_us + ((temp >> 6) >> 1)) / (temp >> 6)) - 1;
 
     while ((ls_byte & 0xFFFFFF00U) > 0)
@@ -850,7 +850,7 @@ vl53l4cd_err_t vl53l4cd_get_detection_thresholds(
     if (!device || !low_dist_mm || !high_dist_mm || !window)
         return VL53L4CD_ERR_INVALID_ARG;
 
-    uint8_t temp_8 = 0;
+    uint8_t temp_8   = 0;
     uint16_t temp_16 = 0;
 
     VL53L4CD_ERROR_CHECK(read_register_16(device, REG_THRESH_LOW, &temp_16));
@@ -1022,7 +1022,7 @@ vl53l4cd_err_t vl53l4cd_set_isr_handler(
         return VL53L4CD_ERR_INVALID_ARG;
 
     device->isr_handler = handler;
-    device->context = context;
+    device->context     = context;
 
     return VL53L4CD_ERR_OK;
 }
@@ -1097,7 +1097,7 @@ vl53l4cd_err_t vl53l4cd_calibrate_offset(
 
     avg_distance /= nb_samples;
     *measured_offset_mm = target_dist_mm - avg_distance;
-    tmp_off = (uint16_t)*measured_offset_mm * 4;
+    tmp_off             = (uint16_t)*measured_offset_mm * 4;
 
     VL53L4CD_ERROR_CHECK(write_register_16(device, REG_RANGE_OFFSET_MM, tmp_off));
 
@@ -1116,10 +1116,10 @@ vl53l4cd_err_t vl53l4cd_calibrate_xtalk(
         nb_samples < 5)
         return VL53L4CD_ERR_INVALID_ARG;
 
-    uint16_t cal_xtalk = 0;
-    float average_signal = 0.0f;
+    uint16_t cal_xtalk     = 0;
+    float average_signal   = 0.0f;
     float average_distance = 0.0f;
-    float average_spad_nb = 0.0f;
+    float average_spad_nb  = 0.0f;
     float tmp_xtalk;
     vl53l4cd_result_t results;
 
@@ -1177,7 +1177,7 @@ vl53l4cd_err_t vl53l4cd_calibrate_xtalk(
 
     tmp_xtalk = 512.0f * (average_signal * (1.0f - (average_distance / (float)target_dist_mm))) /
         average_spad_nb;
-    cal_xtalk = (uint16_t)tmp_xtalk;
+    cal_xtalk            = (uint16_t)tmp_xtalk;
     *measured_xtalk_kcps = (uint16_t)(cal_xtalk * 1000) >> 9;
 
     VL53L4CD_ERROR_CHECK(write_register_16(device, REG_XTALK_PLANE_OFFSET_KCPS, cal_xtalk));

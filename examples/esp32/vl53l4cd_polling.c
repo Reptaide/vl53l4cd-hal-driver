@@ -14,19 +14,19 @@
 #include "vl53l4cd_core.h"
 #include "vl53l4cd_platform.h"
 
-#define I2C_DEFAULT_ADDRESS 0x29 // Indirizzo I2C di default
-#define I2C_PORT I2C_NUM_0       // Numero porta I2C
-#define I2C_PIN_SCL 10           // SCL
-#define I2C_PIN_SDA 11           // SDA
-#define I2C_SCL_SPEED_HZ 100000  // 100 kHz
-#define I2C_TIMEOUT 200          // Timeout I2C in ms
-#define XSHUT_PIN 14             // Alimentazione
-#define POLLING_PERIOD_MS 10     // Periodo di polling
+#define I2C_DEFAULT_ADDRESS 0x29      // Indirizzo I2C di default
+#define I2C_PORT            I2C_NUM_0 // Numero porta I2C
+#define I2C_PIN_SCL         10        // SCL
+#define I2C_PIN_SDA         11        // SDA
+#define I2C_SCL_SPEED_HZ    100000    // 100 kHz
+#define I2C_TIMEOUT         200       // Timeout I2C in ms
+#define XSHUT_PIN           14        // Alimentazione
+#define POLLING_PERIOD_MS   10        // Periodo di polling
 
 // Configurazione della finestra di rilevamento.
-#define DETECTION_LOW_MM 100  // Soglia inferiore in mm
+#define DETECTION_LOW_MM  100 // Soglia inferiore in mm
 #define DETECTION_HIGH_MM 500 // Soglia superiore in mm
-#define DETECTION_WINDOW 3    // 0: sotto low, 1: sopra high, 2: fuori range, 3; dentro range
+#define DETECTION_WINDOW  3   // 0: sotto low, 1: sopra high, 2: fuori range, 3; dentro range
 
 // Definisce il tag per il debugging
 static const char *TAG = "main";
@@ -40,11 +40,11 @@ void i2c_bus_init(i2c_master_bus_handle_t *i2c_bus_handle)
 {
     // Configura il bus I2C
     i2c_master_bus_config_t i2c_bus_config = {
-        .i2c_port = I2C_PORT,
-        .sda_io_num = I2C_PIN_SDA,
-        .scl_io_num = I2C_PIN_SCL,
-        .clk_source = I2C_CLK_SRC_DEFAULT,
-        .glitch_ignore_cnt = 7,
+        .i2c_port                     = I2C_PORT,
+        .sda_io_num                   = I2C_PIN_SDA,
+        .scl_io_num                   = I2C_PIN_SCL,
+        .clk_source                   = I2C_CLK_SRC_DEFAULT,
+        .glitch_ignore_cnt            = 7,
         .flags.enable_internal_pullup = false,
     };
 

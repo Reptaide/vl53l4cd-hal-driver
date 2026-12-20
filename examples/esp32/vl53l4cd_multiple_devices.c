@@ -16,13 +16,13 @@
 #include "vl53l4cd_core.h"
 #include "vl53l4cd_platform.h"
 
-#define I2C_DEFAULT_ADDRESS 0x29 // Indirizzo I2C di default all'avvio
-#define I2C_PORT I2C_NUM_0       // Numero porta I2C
-#define I2C_PIN_SCL 10           // SCL
-#define I2C_PIN_SDA 11           // SDA
-#define I2C_SCL_SPEED_HZ 100000  // 100 kHz
-#define I2C_TIMEOUT 200          // Timeout I2C in ms
-#define VL53L4CD_NUM_SENSOR 2    // Numero dei dispositivi presenti
+#define I2C_DEFAULT_ADDRESS 0x29      // Indirizzo I2C di default all'avvio
+#define I2C_PORT            I2C_NUM_0 // Numero porta I2C
+#define I2C_PIN_SCL         10        // SCL
+#define I2C_PIN_SDA         11        // SDA
+#define I2C_SCL_SPEED_HZ    100000    // 100 kHz
+#define I2C_TIMEOUT         200       // Timeout I2C in ms
+#define VL53L4CD_NUM_SENSOR 2         // Numero dei dispositivi presenti
 
 // Definisce il tag per il debugging
 static const char *TAG = "main";
@@ -51,11 +51,11 @@ void i2c_bus_init(i2c_master_bus_handle_t *i2c_bus_handle)
 {
     // Configura il bus I2C
     i2c_master_bus_config_t i2c_bus_config = {
-        .i2c_port = I2C_PORT,
-        .sda_io_num = I2C_PIN_SDA,
-        .scl_io_num = I2C_PIN_SCL,
-        .clk_source = I2C_CLK_SRC_DEFAULT,
-        .glitch_ignore_cnt = 7,
+        .i2c_port                     = I2C_PORT,
+        .sda_io_num                   = I2C_PIN_SDA,
+        .scl_io_num                   = I2C_PIN_SCL,
+        .clk_source                   = I2C_CLK_SRC_DEFAULT,
+        .glitch_ignore_cnt            = 7,
         .flags.enable_internal_pullup = false,
     };
 

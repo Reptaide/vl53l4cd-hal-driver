@@ -14,13 +14,13 @@
 #include "vl53l4cd_core.h"
 #include "vl53l4cd_platform.h"
 
-#define I2C_DEFAULT_ADDRESS 0x29 // Indirizzo I2C di default
-#define I2C_PORT I2C_NUM_0       // Numero porta I2C
-#define I2C_PIN_SCL 10           // SCL
-#define I2C_PIN_SDA 11           // SDA
-#define I2C_SCL_SPEED_HZ 100000  // 100 kHz
-#define I2C_TIMEOUT 200          // Timeout I2C in ms
-#define XSHUT_PIN 14             // // Alimentazione
+#define I2C_DEFAULT_ADDRESS 0x29      // Indirizzo I2C di default
+#define I2C_PORT            I2C_NUM_0 // Numero porta I2C
+#define I2C_PIN_SCL         10        // SCL
+#define I2C_PIN_SDA         11        // SDA
+#define I2C_SCL_SPEED_HZ    100000    // 100 kHz
+#define I2C_TIMEOUT         200       // Timeout I2C in ms
+#define XSHUT_PIN           14        // // Alimentazione
 
 // Definisce il tag per il debugging
 static const char *TAG = "main";
@@ -34,11 +34,11 @@ void i2c_bus_init(i2c_master_bus_handle_t *i2c_bus_handle)
 {
     // Configura il bus I2C
     i2c_master_bus_config_t i2c_bus_config = {
-        .i2c_port = I2C_PORT,
-        .sda_io_num = I2C_PIN_SDA,
-        .scl_io_num = I2C_PIN_SCL,
-        .clk_source = I2C_CLK_SRC_DEFAULT,
-        .glitch_ignore_cnt = 7,
+        .i2c_port                     = I2C_PORT,
+        .sda_io_num                   = I2C_PIN_SDA,
+        .scl_io_num                   = I2C_PIN_SCL,
+        .clk_source                   = I2C_CLK_SRC_DEFAULT,
+        .glitch_ignore_cnt            = 7,
         .flags.enable_internal_pullup = false,
     };
 
@@ -82,7 +82,7 @@ void app_main(void)
     ESP_LOGI(TAG, "Device ID: 0x%04X (expected: 0xEBAA)", sensor_id);
 
     // Ottine la durata della misurazione e la pausa tra misurazioni in modalità autonoma.
-    uint32_t timing_budget_ms = 0;
+    uint32_t timing_budget_ms     = 0;
     uint32_t inter_measurement_ms = 0;
     vl53l4cd_get_range_timing(&device, &timing_budget_ms, &inter_measurement_ms);
     ESP_LOGI(
@@ -109,7 +109,7 @@ void app_main(void)
 
     // Ottiene le soglie di qualità della misurazione (segnale minimo / rumore massimo)
     uint16_t signal_threshold_kcps = 0;
-    uint16_t sigma_threshold_mm = 0;
+    uint16_t sigma_threshold_mm    = 0;
     vl53l4cd_get_signal_threshold(&device, &signal_threshold_kcps);
     vl53l4cd_get_sigma_threshold(&device, &sigma_threshold_mm);
     ESP_LOGI(

@@ -166,8 +166,8 @@ static vl53l4cd_err_t update_i2c_address(void *handle, const uint8_t address)
     // Aggiorna la configurazione I2C con il nuovo indirizzo
     i2c_device_config_t i2c_device_config = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-        .device_address = address,
-        .scl_speed_hz = device->i2c_scl_speed,
+        .device_address  = address,
+        .scl_speed_hz    = device->i2c_scl_speed,
     };
 
     // Aggiunge il sensore con il nuovo indirizzo al bus I2C
@@ -180,7 +180,7 @@ static vl53l4cd_err_t update_i2c_address(void *handle, const uint8_t address)
 
     // Aggiorna l'handle e l'indirizzo I2C del dispositivo
     device->i2c_device_handle = (void *)new_device_handle;
-    device->i2c_address = address;
+    device->i2c_address       = address;
 
     return VL53L4CD_ERR_OK;
 }
@@ -217,11 +217,11 @@ static vl53l4cd_err_t set_gpio_state(const uint8_t pin, const uint8_t value)
 static void delay_ms(const uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
 
 static const vl53l4cd_platform_t vl53l4cd_platform = {
-    .i2c_read = i2c_read_register,
-    .i2c_write = i2c_write_register,
-    .update_address = update_i2c_address,
+    .i2c_read        = i2c_read_register,
+    .i2c_write       = i2c_write_register,
+    .update_address  = update_i2c_address,
     .xshut_set_level = set_gpio_state,
-    .delay_ms = delay_ms,
+    .delay_ms        = delay_ms,
 };
 
 vl53l4cd_err_t vl53l4cd_init_hal(
@@ -245,8 +245,8 @@ vl53l4cd_err_t vl53l4cd_init_hal(
     // Configura l'handle I2C del dispositivo
     i2c_device_config_t i2c_device_config = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-        .device_address = i2c_address,
-        .scl_speed_hz = i2c_scl_speed,
+        .device_address  = i2c_address,
+        .scl_speed_hz    = i2c_scl_speed,
     };
 
     // Inizializza il dispositivo sul bus I2C
@@ -256,16 +256,16 @@ vl53l4cd_err_t vl53l4cd_init_hal(
         return VL53L4CD_ERR_FAIL;
 
     // Inizializza i campi restanti del dispositivo
-    device->i2c_bus_handle = (void *)bus_handle;
+    device->i2c_bus_handle    = (void *)bus_handle;
     device->i2c_device_handle = (void *)device_handle;
-    device->i2c_address = i2c_address;
-    device->i2c_scl_speed = i2c_scl_speed;
-    device->i2c_timeout = i2c_timeout;
-    device->xshut_pin = GPIO_NUM_NC;
-    device->int_pin = GPIO_NUM_NC;
-    device->context = NULL;
-    device->isr_handler = NULL;
-    device->platform = &vl53l4cd_platform;
+    device->i2c_address       = i2c_address;
+    device->i2c_scl_speed     = i2c_scl_speed;
+    device->i2c_timeout       = i2c_timeout;
+    device->xshut_pin         = GPIO_NUM_NC;
+    device->int_pin           = GPIO_NUM_NC;
+    device->context           = NULL;
+    device->isr_handler       = NULL;
+    device->platform          = &vl53l4cd_platform;
 
     return VL53L4CD_ERR_OK;
 }
@@ -280,11 +280,11 @@ vl53l4cd_err_t vl53l4cd_hal_setup_xshut(vl53l4cd_t *device, const uint8_t xshut_
 
     // Configurazione del pin XSHUT
     gpio_config_t xshut_pin_config = {
-        .intr_type = GPIO_INTR_DISABLE,        // Disabilita l'interrupt sul GPIO
-        .mode = GPIO_MODE_OUTPUT,              // Configura il pin come output
+        .intr_type    = GPIO_INTR_DISABLE,     // Disabilita l'interrupt sul GPIO
+        .mode         = GPIO_MODE_OUTPUT,      // Configura il pin come output
         .pin_bit_mask = (1ULL << xshut_pin),   // Valore del pin da configurare
         .pull_down_en = GPIO_PULLDOWN_DISABLE, // Disabilita il pull-down interno sul pin
-        .pull_up_en = GPIO_PULLUP_ENABLE,      // Disabilita il pull-up interno sul pin
+        .pull_up_en   = GPIO_PULLUP_ENABLE,    // Disabilita il pull-up interno sul pin
     };
 
     // Applica la configurazione al GPIO
@@ -309,11 +309,11 @@ vl53l4cd_err_t vl53l4cd_hal_setup_int(vl53l4cd_t *device, const uint8_t int_pin)
 
     // Configurazione del pin INT
     gpio_config_t int_pin_config = {
-        .intr_type = GPIO_INTR_NEGEDGE,        // Imposta l'interrupt active-low
-        .mode = GPIO_MODE_INPUT,               // Configura il pin come input
+        .intr_type    = GPIO_INTR_NEGEDGE,     // Imposta l'interrupt active-low
+        .mode         = GPIO_MODE_INPUT,       // Configura il pin come input
         .pin_bit_mask = (1ULL << int_pin),     // Valore del pin da configurare
         .pull_down_en = GPIO_PULLDOWN_DISABLE, // Disabilita il pull-down interno sul pin
-        .pull_up_en = GPIO_PULLUP_ENABLE,      // Abilita il pull-up interno sul pin
+        .pull_up_en   = GPIO_PULLUP_ENABLE,    // Abilita il pull-up interno sul pin
     };
 
     // Applica la configurazione al GPIO
