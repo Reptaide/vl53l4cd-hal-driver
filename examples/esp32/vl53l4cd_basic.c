@@ -103,9 +103,9 @@ void app_main(void)
     ESP_LOGI(TAG, "Offset: %d mm", offset_mm);
 
     // Ottiene il valore di correzione per la protezione in vetro davanti al sensore
-    uint16_t xtalk_kcps = 0;
-    vl53l4cd_get_xtalk(&device, &xtalk_kcps);
-    ESP_LOGI(TAG, "Xtalk: %u kcps", xtalk_kcps);
+    uint32_t xtalk_cps = 0;
+    vl53l4cd_get_xtalk(&device, &xtalk_cps);
+    ESP_LOGI(TAG, "Xtalk: %u cps", xtalk_cps);
 
     // Ottiene le soglie di qualità della misurazione (segnale minimo / rumore massimo)
     uint16_t signal_threshold_kcps = 0;

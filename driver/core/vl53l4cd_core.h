@@ -95,10 +95,10 @@ extern "C" {
         uint8_t range_status;           // Stato della misurazione (0 = dati validi)
         uint8_t number_of_spad;         // Numero degli SPAD attivati (la parte LSB è esclusa)
         uint16_t distance_mm;           // Distanza misurata in mm
-        uint16_t ambient_rate_kcps;     // Rumore ambientale in kcps
-        uint16_t ambient_per_spad_kcps; // Rumore ambientale in kcps/SPAD
-        uint16_t signal_rate_kcps;      // Segnale del target misurato in kcps
-        uint16_t signal_per_spad_kcps;  // Segnale del target misurato in kcps/SPAD
+        uint32_t ambient_rate_kcps;     // Rumore ambientale in kcps
+        uint32_t ambient_per_spad_kcps; // Rumore ambientale in kcps/SPAD
+        uint32_t signal_rate_kcps;      // Segnale del target misurato in kcps
+        uint32_t signal_per_spad_kcps;  // Segnale del target misurato in kcps/SPAD
         uint16_t sigma_mm;              // Misura stimata della deviazione standard in mm
     } vl53l4cd_result_t;
 
@@ -218,8 +218,8 @@ extern "C" {
      * @param[in] timing_budget_ms      Imposta il timing-budget in ms (10, 200), 50: default.
      * @param[in] inter_measurement_ms  Imposta l'inter-measurement in ms. Se zero, il periodo di
      * intervallo è definito dal timing-budget. Altrimenti inter-measurement deve essere > del
-     * timing-budget. Dopo che il timing-budget è trascorso, il dispositivo va in modalità risparmio
-     * energetico finché inter-measurement non è trascorso.
+     * timing-budget e al massimo 5000 ms. Dopo che il timing-budget è trascorso, il dispositivo va
+     * in modalità risparmio energetico finché inter-measurement non è trascorso.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      */
@@ -262,26 +262,26 @@ extern "C" {
     vl53l4cd_err_t vl53l4cd_set_offset(vl53l4cd_t *device, const int16_t offset_mm);
 
     /**
-     * @brief Ottiene il valore Xtalk in kcps. Rappresenta la correzione da applicare al sensore
+     * @brief Ottiene il valore Xtalk in cps. Rappresenta la correzione da applicare al sensore
      * quando una protezione in vetro è posta sopra il sensore.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[out] xtalk_kcps           Valore di Xtalk in kcps.
+     * @param[out] xtalk_cps            Valore di Xtalk in cps.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      */
-    vl53l4cd_err_t vl53l4cd_get_xtalk(vl53l4cd_t *device, uint16_t *xtalk_kcps);
+    vl53l4cd_err_t vl53l4cd_get_xtalk(vl53l4cd_t *device, uint32_t *xtalk_cps);
 
     /**
-     * @brief Imposta il valore Xtalk in kcps. Rappresenta la correzione da applicare al sensore
+     * @brief Imposta il valore Xtalk in cps. Rappresenta la correzione da applicare al sensore
      * quando una protezione in vetro è posta sopra il sensore.
      *
      * @param[in] device                Dispositivo VL53L4CD.
-     * @param[in] xtalk_kcps            Imposta l'Xtalk in kcps (0, 128), 0: default.
+     * @param[in] xtalk_cps             Valore di Xtalk in cps [0, 127998], 0: default.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      */
-    vl53l4cd_err_t vl53l4cd_set_xtalk(vl53l4cd_t *device, uint16_t xtalk_kcps);
+    vl53l4cd_err_t vl53l4cd_set_xtalk(vl53l4cd_t *device, const uint32_t xtalk_cps);
 
     /**
      * @brief Ottiene la soglia inferiore e superiore di rilevamento. Possono generare un interrupt
@@ -448,7 +448,7 @@ extern "C" {
      * @param[in]  device               Dispositivo VL53L4CD.
      * @param[in]  target_dist_mm       Valore della distanza reale in mm del target.
      * @param[in]  nb_samples           Numero dei campioni (5, 255), 10: default.
-     * @param[out] measured_xtalk_kcps  Valore dell'Xtalk ottenuto dalla calibrazione.
+     * @param[out] measured_xtalk_cps   Valore di Xtalk in cps ottenuto dalla calibrazione.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      */
@@ -456,7 +456,7 @@ extern "C" {
         vl53l4cd_t *device,
         const int16_t target_dist_mm,
         const uint8_t nb_samples,
-        uint16_t *measured_xtalk_kcps
+        uint32_t *measured_xtalk_cps
     );
 
     /**
