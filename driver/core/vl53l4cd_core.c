@@ -71,6 +71,12 @@ static const uint32_t STARTUP_TIMEOUT_MS = 1000;
 // Tempo massimo di arrivo di un campione, in ms: inter-measurement massimo (5000) più un margine
 static const uint32_t SAMPLE_TIMEOUT_MS = 6000;
 
+// Durata massima di una misura (timing-budget), in ms
+static const uint32_t MAX_TIMING_BUDGET_MS = 200;
+
+// Inter-measurement usato durante la calibrazione VHV, in cicli dell'oscillatore interno
+static const uint32_t VHV_INTER_MEASUREMENT = 0x00010000;
+
 // Campioni scartati per preriscaldare il sensore prima di una calibrazione
 static const uint8_t WARMUP_SAMPLES = 10;
 
@@ -410,7 +416,31 @@ static vl53l4cd_err_t wait_for_data_ready(vl53l4cd_t *device, const uint32_t tim
 }
 
 /**
- * @brief Esegue la calibrazione VHV (very high voltage) e ne attende la fine.
+ * @brief Elimina i campioni in attesa di una misurazione precedente.
+ *
+ * @param[in] device                Dispositivo VL53L4CD.
+ * @retval VL53L4CD_ERR_OK          Successo.
+ * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+ * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+ * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
+ */
+static vl53l4cd_err_t clear_pending_samples(vl53l4cd_t *device)
+{
+    // Verifica il parametro
+    if (!device)
+        return VL53L4CD_ERR_INVALID_ARG;
+
+    // Il sensore conserva fino a due campioni: ogni chiamata ne elimina uno
+    VL53L4CD_ERROR_CHECK(vl53l4cd_clear_interrupt(device));
+
+    VL53L4CD_ERROR_CHECK(vl53l4cd_clear_interrupt(device));
+
+    return VL53L4CD_ERR_OK;
+}
+
+/**
+ * @brief Esegue la calibrazione VHV (very high voltage) e ne attende la fine. Richiede un
+ * inter-measurement diverso da zero e la segnalazione di ogni campione. Non ferma la misurazione.
  *
  * @param[in] device                Dispositivo VL53L4CD.
  * @retval VL53L4CD_ERR_OK          Successo.
@@ -424,13 +454,24 @@ static vl53l4cd_err_t run_vhv_calibration(vl53l4cd_t *device)
     if (!device)
         return VL53L4CD_ERR_INVALID_ARG;
 
-    VL53L4CD_ERROR_CHECK(write_register_8(device, REG_SYSTEM_START, 0x40));
+    // Sospende la callback: il campione non va segnalato all'applicazione
+    const vl53l4cd_isr_handler_t isr_handler = device->isr_handler;
+    device->isr_handler                      = NULL;
 
-    VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, STARTUP_TIMEOUT_MS));
+    vl53l4cd_err_t status = clear_pending_samples(device);
 
-    VL53L4CD_ERROR_CHECK(vl53l4cd_clear_interrupt(device));
+    if (status == VL53L4CD_ERR_OK)
+        status = write_register_8(device, REG_SYSTEM_START, 0x40);
 
-    return VL53L4CD_ERR_OK;
+    if (status == VL53L4CD_ERR_OK)
+        status = wait_for_data_ready(device, STARTUP_TIMEOUT_MS);
+
+    device->isr_handler = isr_handler;
+
+    if (status == VL53L4CD_ERR_OK)
+        status = vl53l4cd_clear_interrupt(device);
+
+    return status;
 }
 
 /**
@@ -539,40 +580,25 @@ vl53l4cd_err_t vl53l4cd_init_core(vl53l4cd_t *device)
     // Attende l'avvio del sensore
     VL53L4CD_ERROR_CHECK(wait_for_boot(device, STARTUP_TIMEOUT_MS));
 
-    // =========================================================
-    // Verifica se l'ID del dispositivo coincide con il VL53L4CD
-    // =========================================================
-
+    // Verifica che il dispositivo sia un VL53L4CD
     uint16_t sensor_id = 0;
     VL53L4CD_ERROR_CHECK(vl53l4cd_get_device_id(device, &sensor_id));
 
     if (sensor_id != VL53L4CD_SENSOR_ID)
         return VL53L4CD_ERR_FAIL;
 
-    // ==================================
-    // Configura i parametri dei registri
-    // ==================================
-
-    /* VL53L4CD_ERROR_CHECK(
-        device->platform->i2c_write(device->i2c_device_handle, 0x002D, 91, REG_POR_CONFIG)); */
-
     // Carica la configurazione di default
     uint8_t address = 0;
     for (address = 0x2D; address <= 0x87; address++)
         VL53L4CD_ERROR_CHECK(write_register_8(device, address, REG_POR_CONFIG[address - 0x2D]));
 
-    // ==================================
-    // Calibrazione very-high-voltage VHV
-    // ==================================
+    // Esegue la calibrazione VHV
     VL53L4CD_ERROR_CHECK(run_vhv_calibration(device));
 
     // Disabilita l'acquisizione dei dati
     VL53L4CD_ERROR_CHECK(vl53l4cd_stop_ranging(device));
 
-    // ====================
-    // Configurazioni varie
-    // ====================
-
+    // Completa la configurazione
     VL53L4CD_ERROR_CHECK(write_register_8(device, REG_VHV_CONFIG_TIMEOUT_MACROP_LOOP_BOUND, 0x09));
 
     VL53L4CD_ERROR_CHECK(write_register_8(device, 0x0B, 0x00));
@@ -692,22 +718,25 @@ vl53l4cd_err_t vl53l4cd_start_ranging(vl53l4cd_t *device)
     // Con le soglie attive il sensore segnala solo i campioni che soddisfano la condizione
     const bool wait_first_sample = interrupt & 0x20;
 
-    // Sospende la callback: il primo campione non va segnalato all'applicazione
+    // Sospende la callback: i campioni scartati non vanno segnalati all'applicazione
     const vl53l4cd_isr_handler_t isr_handler = device->isr_handler;
+    device->isr_handler                      = NULL;
 
-    if (wait_first_sample)
-        device->isr_handler = NULL;
+    vl53l4cd_err_t status = clear_pending_samples(device);
+
+    if (!wait_first_sample)
+        device->isr_handler = isr_handler;
 
     // Avvia il sensore in modalità continua (0x21) o autonoma (0x40)
-    vl53l4cd_err_t status =
-        write_register_8(device, REG_SYSTEM_START, (inter_measurement == 0) ? 0x21 : 0x40);
+    if (status == VL53L4CD_ERR_OK)
+        status = write_register_8(device, REG_SYSTEM_START, inter_measurement ? 0x40 : 0x21);
 
     if (status == VL53L4CD_ERR_OK && wait_first_sample)
         status = wait_for_data_ready(device, SAMPLE_TIMEOUT_MS);
 
     device->isr_handler = isr_handler;
 
-    // Scarta il primo campione o un eventuale interrupt pendente
+    // Scarta il primo campione
     if (status == VL53L4CD_ERR_OK)
         status = vl53l4cd_clear_interrupt(device);
 
@@ -799,10 +828,7 @@ vl53l4cd_err_t vl53l4cd_get_range_timing(
     uint16_t osc_frequency = 1, range_config_macrop_high = 0, clock_pll = 1;
     uint32_t temp = 0, ls_byte = 0, ms_byte = 0, macro_period_us = 0;
 
-    // ===================================
-    // Ottiene il valore inter-measurement
-    // ===================================
-
+    // Ottiene l'inter-measurement
     VL53L4CD_ERROR_CHECK(read_register_32(device, REG_INTERMEASUREMENT_MS, &temp));
 
     VL53L4CD_ERROR_CHECK(read_register_16(device, REG_RESULT_OSC_CALIBRATE_VAL, &clock_pll));
@@ -816,10 +842,7 @@ vl53l4cd_err_t vl53l4cd_get_range_timing(
     *inter_measurement_ms =
         (uint32_t)((float)temp / (INTER_MEASUREMENT_FACTOR * (float)clock_pll) + 0.5f);
 
-    // ===============================
-    // Ottiene il valore timing-budget
-    // ===============================
-
+    // Ottiene il timing-budget
     VL53L4CD_ERROR_CHECK(read_register_16(device, 0x0006, &osc_frequency));
 
     if (osc_frequency == 0)
@@ -1305,8 +1328,25 @@ vl53l4cd_err_t vl53l4cd_start_temperature_update(vl53l4cd_t *device)
     if (!device)
         return VL53L4CD_ERR_INVALID_ARG;
 
+    // Salva la configurazione da ripristinare
+    uint32_t inter_measurement = 0;
+    VL53L4CD_ERROR_CHECK(read_register_32(device, REG_INTERMEASUREMENT_MS, &inter_measurement));
+
+    uint8_t interrupt = 0;
+    VL53L4CD_ERROR_CHECK(read_register_8(device, REG_SYSTEM_INTERRUPT, &interrupt));
+
+    // Dopo l'arresto il sensore conclude la misura in corso: ne attende la fine
+    device->platform->delay_ms(MAX_TIMING_BUDGET_MS);
+
+    // Con un inter-measurement nullo o con le soglie attive la calibrazione non terminerebbe
     vl53l4cd_err_t status =
-        write_register_8(device, REG_VHV_CONFIG_TIMEOUT_MACROP_LOOP_BOUND, 0x81);
+        write_register_32(device, REG_INTERMEASUREMENT_MS, VHV_INTER_MEASUREMENT);
+
+    if (status == VL53L4CD_ERR_OK)
+        status = write_register_8(device, REG_SYSTEM_INTERRUPT, 0x20);
+
+    if (status == VL53L4CD_ERR_OK)
+        status = write_register_8(device, REG_VHV_CONFIG_TIMEOUT_MACROP_LOOP_BOUND, 0x81);
 
     if (status == VL53L4CD_ERR_OK)
         status = write_register_8(device, 0x0B, 0x92);
@@ -1320,6 +1360,10 @@ vl53l4cd_err_t vl53l4cd_start_temperature_update(vl53l4cd_t *device)
     VL53L4CD_ERROR_CHECK(write_register_8(device, REG_VHV_CONFIG_TIMEOUT_MACROP_LOOP_BOUND, 0x09));
 
     VL53L4CD_ERROR_CHECK(write_register_8(device, 0x0B, 0x00));
+
+    VL53L4CD_ERROR_CHECK(write_register_8(device, REG_SYSTEM_INTERRUPT, interrupt));
+
+    VL53L4CD_ERROR_CHECK(write_register_32(device, REG_INTERMEASUREMENT_MS, inter_measurement));
 
     return status;
 }
