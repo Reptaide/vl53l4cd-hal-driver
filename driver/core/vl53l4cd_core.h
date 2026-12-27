@@ -22,11 +22,14 @@ extern "C" {
 
     typedef struct vl53l4cd_t vl53l4cd_t;
 
+    /**
+     * @brief Definisce i possibili errori restituiti dalle funzioni.
+     */
     typedef enum {
-        VL53L4CD_ERR_OK = 0,
-        VL53L4CD_ERR_INVALID_ARG,
-        VL53L4CD_ERR_FAIL,
-        VL53L4CD_ERR_TIMEOUT,
+        VL53L4CD_ERR_OK = 0,      // Successo
+        VL53L4CD_ERR_INVALID_ARG, // Parametri non validi
+        VL53L4CD_ERR_FAIL,        // Errore di comunicazione
+        VL53L4CD_ERR_TIMEOUT,     // Tempo massimo scaduto
     } vl53l4cd_err_t;
 
     typedef enum {
@@ -108,6 +111,8 @@ extern "C" {
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C o dispositivo sconosciuto.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo di attesa o della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_init_core(vl53l4cd_t *device);
 
@@ -119,6 +124,7 @@ extern "C" {
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di impostazione del pin di alimentazione.
      */
     vl53l4cd_err_t vl53l4cd_power_on(vl53l4cd_t *device);
 
@@ -128,6 +134,7 @@ extern "C" {
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di impostazione del pin di alimentazione.
      */
     vl53l4cd_err_t vl53l4cd_power_off(vl53l4cd_t *device);
 
@@ -138,6 +145,7 @@ extern "C" {
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di impostazione del pin di alimentazione.
      */
     vl53l4cd_err_t vl53l4cd_power_reset(vl53l4cd_t *device);
 
@@ -148,6 +156,8 @@ extern "C" {
      * @param[out] state                Stato di boot (3: successo, 0: altrimenti).
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_get_boot_state(vl53l4cd_t *device, uint8_t *state);
 
@@ -159,6 +169,8 @@ extern "C" {
      * @param[in] address               Indirizzo I2C del dispositivo.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo di attesa o della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_set_i2c_address(vl53l4cd_t *device, const uint8_t address);
 
@@ -169,15 +181,20 @@ extern "C" {
      * @param[out] value                ID del sensore.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_get_device_id(vl53l4cd_t *device, uint16_t *value);
 
     /**
-     * @brief Avvia il processo di misurazione continua della distanza.
+     * @brief Avvia il processo di misurazione continua della distanza. Attende il primo campione e
+     * lo scarta; se sono attive le soglie di rilevamento non attende.
      *
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo di attesa o della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_start_ranging(vl53l4cd_t *device);
 
@@ -187,6 +204,8 @@ extern "C" {
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_stop_ranging(vl53l4cd_t *device);
 
@@ -201,6 +220,8 @@ extern "C" {
      * @param[out] inter_measurement_ms Valore del inter-measurement in ms.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_get_range_timing(
         vl53l4cd_t *device,
@@ -222,6 +243,8 @@ extern "C" {
      * in modalità risparmio energetico finché inter-measurement non è trascorso.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_set_range_timing(
         vl53l4cd_t *device,
@@ -236,6 +259,8 @@ extern "C" {
      * @param[out] result               Struttura contenente i dati della misurazione.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_get_result(vl53l4cd_t *device, vl53l4cd_result_t *result);
 
@@ -247,6 +272,8 @@ extern "C" {
      * @param[out] offset_mm            Valore di offset in mm (-1024, 1023).
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_get_offset(vl53l4cd_t *device, int16_t *offset_mm);
 
@@ -258,6 +285,8 @@ extern "C" {
      * @param[in] offset_mm             Valore di offset in mm (-1024, 1023).
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_set_offset(vl53l4cd_t *device, const int16_t offset_mm);
 
@@ -269,6 +298,8 @@ extern "C" {
      * @param[out] xtalk_cps            Valore di Xtalk in cps.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_get_xtalk(vl53l4cd_t *device, uint32_t *xtalk_cps);
 
@@ -280,6 +311,8 @@ extern "C" {
      * @param[in] xtalk_cps             Valore di Xtalk in cps [0, 127998], 0: default.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_set_xtalk(vl53l4cd_t *device, const uint32_t xtalk_cps);
 
@@ -294,6 +327,8 @@ extern "C" {
      * 1=sopra la soglia superiore; 2=fuori dall'intervallo; 3=dento l'intervallo).
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_get_detection_thresholds(
         vl53l4cd_t *device,
@@ -313,6 +348,8 @@ extern "C" {
      * 1=sopra la soglia superiore; 2=fuori dall'intervallo; 3=dento l'intervallo).
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_set_detection_thresholds(
         vl53l4cd_t *device,
@@ -329,6 +366,8 @@ extern "C" {
      * @param[out] signal_kcps          Valore del segnale in kcps.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_get_signal_threshold(vl53l4cd_t *device, uint16_t *signal_kcps);
 
@@ -341,6 +380,8 @@ extern "C" {
      * default.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_set_signal_threshold(vl53l4cd_t *device, uint16_t signal_kcps);
 
@@ -352,6 +393,8 @@ extern "C" {
      * @param[out] sigma_mm             Valore della soglia sigma in mm (0, 16383), 15: default.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_get_sigma_threshold(vl53l4cd_t *device, uint16_t *sigma_mm);
 
@@ -363,6 +406,8 @@ extern "C" {
      * @param[in] sigma_mm              Valore della soglia sigma in mm (0, 16383), 15: default.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_set_sigma_threshold(vl53l4cd_t *device, uint16_t sigma_mm);
 
@@ -373,6 +418,8 @@ extern "C" {
      * @param[out] polarity             Valore della polarità (0: active-low, 1: active-high).
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_get_interrupt_polarity(vl53l4cd_t *device, uint8_t *polarity);
 
@@ -383,6 +430,8 @@ extern "C" {
      * @param[in] polarity              Imposta la polarità (0: active-low, 1: active-high).
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_set_interrupt_polarity(vl53l4cd_t *device, const uint8_t polarity);
 
@@ -393,6 +442,8 @@ extern "C" {
      * @param[out] value                Flag dati pronti (1: pronti, 0: altrimenti).
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_check_for_data_ready(vl53l4cd_t *device, uint8_t *value);
 
@@ -402,6 +453,8 @@ extern "C" {
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_clear_interrupt(vl53l4cd_t *device);
 
@@ -432,6 +485,8 @@ extern "C" {
      * @param[out] measured_offset_mm   Valore dell'offset ottenuto dalla calibrazione.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo di attesa o della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_calibrate_offset(
         vl53l4cd_t *device,
@@ -451,6 +506,8 @@ extern "C" {
      * @param[out] measured_xtalk_cps   Valore di Xtalk in cps ottenuto dalla calibrazione.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo di attesa o della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_calibrate_xtalk(
         vl53l4cd_t *device,
@@ -467,6 +524,8 @@ extern "C" {
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo di attesa o della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_start_temperature_update(vl53l4cd_t *device);
 

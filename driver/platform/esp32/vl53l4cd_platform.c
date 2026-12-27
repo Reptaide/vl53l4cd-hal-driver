@@ -210,11 +210,18 @@ static vl53l4cd_err_t set_gpio_state(const uint8_t pin, const uint8_t value)
 }
 
 /**
- * @brief Applica un delay bloccante in millisecondi.
+ * @brief Attende almeno il tempo indicato in ms.
  *
- * @param[in] ms Valore del ritardo in ms.
+ * @param[in] ms Tempo di attesa.
  */
-static void delay_ms(const uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
+static void delay_ms(const uint32_t ms)
+{
+    // Converte i ms in tick, arrotondando per eccesso
+    const TickType_t ticks = (ms + portTICK_PERIOD_MS - 1U) / portTICK_PERIOD_MS;
+
+    // Aggiunge un tick perché quello in corso è già iniziato
+    vTaskDelay(ticks + 1U);
+}
 
 static const vl53l4cd_platform_t vl53l4cd_platform = {
     .i2c_read        = i2c_read_register,

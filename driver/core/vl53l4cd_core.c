@@ -12,6 +12,8 @@
 
 #include "vl53l4cd_core.h"
 
+#include <stdbool.h>
+
 /**
  * @brief Macro per interrompere l'esecuzione in caso una funzione restituisca un errore.
  */
@@ -56,6 +58,15 @@ static const uint16_t VL53L4CD_SENSOR_ID = 0xEBAA;
 
 // Converte l'inter-measurement da ms a cicli dell'oscillatore interno
 static const float INTER_MEASUREMENT_FACTOR = 1.055f;
+
+// Intervallo tra due letture durante un'attesa, in ms
+static const uint32_t WAIT_STEP_MS = 10;
+
+// Tempo massimo di avvio e di calibrazione VHV, in ms
+static const uint32_t STARTUP_TIMEOUT_MS = 1000;
+
+// Tempo massimo di arrivo di un campione, in ms: inter-measurement massimo (5000) più un margine
+static const uint32_t SAMPLE_TIMEOUT_MS = 6000;
 
 /**
  * @brief Valori di default dei registri durante lo stato power of reset.
@@ -168,6 +179,8 @@ static const uint8_t REG_POR_CONFIG[] = {
  * @param[out] data                 Dati da leggere.
  * @retval VL53L4CD_ERR_OK          Successo.
  * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+ * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+ * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
  */
 static vl53l4cd_err_t read_register_8(vl53l4cd_t *device, const uint16_t reg, uint8_t *data)
 {
@@ -188,6 +201,8 @@ static vl53l4cd_err_t read_register_8(vl53l4cd_t *device, const uint16_t reg, ui
  * @param[in] data                  Dati da scrivere.
  * @retval VL53L4CD_ERR_OK          Successo.
  * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+ * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+ * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
  */
 static vl53l4cd_err_t write_register_8(vl53l4cd_t *device, const uint16_t reg, uint8_t data)
 {
@@ -208,6 +223,8 @@ static vl53l4cd_err_t write_register_8(vl53l4cd_t *device, const uint16_t reg, u
  * @param[out] data                 Dati da leggere.
  * @retval VL53L4CD_ERR_OK          Successo.
  * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+ * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+ * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
  */
 static vl53l4cd_err_t read_register_16(vl53l4cd_t *device, const uint16_t reg, uint16_t *data)
 {
@@ -232,6 +249,8 @@ static vl53l4cd_err_t read_register_16(vl53l4cd_t *device, const uint16_t reg, u
  * @param[in] data                  Dati da scrivere.
  * @retval VL53L4CD_ERR_OK          Successo.
  * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+ * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+ * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
  */
 static vl53l4cd_err_t write_register_16(vl53l4cd_t *device, const uint16_t reg, uint16_t data)
 {
@@ -257,6 +276,8 @@ static vl53l4cd_err_t write_register_16(vl53l4cd_t *device, const uint16_t reg, 
  * @param[out] data                 Dati da leggere.
  * @retval VL53L4CD_ERR_OK          Successo.
  * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+ * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+ * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
  */
 static vl53l4cd_err_t read_register_32(vl53l4cd_t *device, const uint16_t reg, uint32_t *data)
 {
@@ -282,6 +303,8 @@ static vl53l4cd_err_t read_register_32(vl53l4cd_t *device, const uint16_t reg, u
  * @param[in] data                  Dati da scrivere.
  * @retval VL53L4CD_ERR_OK          Successo.
  * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+ * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+ * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
  */
 static vl53l4cd_err_t write_register_32(vl53l4cd_t *device, const uint16_t reg, uint32_t data)
 {
@@ -305,74 +328,94 @@ static vl53l4cd_err_t write_register_32(vl53l4cd_t *device, const uint16_t reg, 
  * @brief Attende l'avvio del dispositivo o lo scadere del timeout.
  *
  * @param[in] device                Dispositivo VL53L4CD.
- * @param[in] timeout               Valore di timeout in millisecondi.
+ * @param[in] timeout_ms            Tempo massimo di attesa in ms.
  * @retval VL53L4CD_ERR_OK          Successo.
- * @retval VL53L4CD_ERR_TIMEOUT     Timeout terminato.
  * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+ * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+ * @retval VL53L4CD_ERR_TIMEOUT     Tempo di attesa o della transazione I2C scaduto.
  */
-static vl53l4cd_err_t wait_for_boot(vl53l4cd_t *device, uint16_t timeout)
+static vl53l4cd_err_t wait_for_boot(vl53l4cd_t *device, const uint32_t timeout_ms)
 {
     // Verifica il parametro
     if (!device)
         return VL53L4CD_ERR_INVALID_ARG;
 
-    uint8_t state = 0;
+    uint8_t state       = 0;
+    uint32_t elapsed_ms = 0;
 
     do
     {
-        // Ottiene lo stato di boot
-        vl53l4cd_get_boot_state(device, &state);
+        VL53L4CD_ERROR_CHECK(vl53l4cd_get_boot_state(device, &state));
 
         // Boot avvenuto correttamente
         if (state == 0x03)
             return VL53L4CD_ERR_OK;
 
-        // Attende 1 ms
-        device->platform->delay_ms(1);
+        device->platform->delay_ms(WAIT_STEP_MS);
+        elapsed_ms += WAIT_STEP_MS;
 
-        // Decrementa il timeout
-        timeout--;
-
-    } while (timeout > 0);
+    } while (elapsed_ms <= timeout_ms);
 
     return VL53L4CD_ERR_TIMEOUT;
 }
 
 /**
- * @brief Attende l'elaborazione dei dati o lo scadere del timeout.
+ * @brief Attende un nuovo campione o lo scadere del timeout.
  *
  * @param[in] device                Dispositivo VL53L4CD.
- * @param[in] timeout               Valore di timeout in millisecondi.
+ * @param[in] timeout_ms            Tempo massimo di attesa in ms.
  * @retval VL53L4CD_ERR_OK          Successo.
- * @retval VL53L4CD_ERR_TIMEOUT     Timeout terminato.
  * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+ * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+ * @retval VL53L4CD_ERR_TIMEOUT     Tempo di attesa o della transazione I2C scaduto.
  */
-static vl53l4cd_err_t wait_for_data_ready(vl53l4cd_t *device, uint16_t timeout)
+static vl53l4cd_err_t wait_for_data_ready(vl53l4cd_t *device, const uint32_t timeout_ms)
 {
     // Verifica il parametro
     if (!device)
         return VL53L4CD_ERR_INVALID_ARG;
 
-    uint8_t state = 0;
+    uint8_t ready       = 0;
+    uint32_t elapsed_ms = 0;
 
     do
     {
-        // Verifica se il dato è pronto per essere letto
-        vl53l4cd_check_for_data_ready(device, &state);
+        VL53L4CD_ERROR_CHECK(vl53l4cd_check_for_data_ready(device, &ready));
 
-        // Dato pronto
-        if (state == 1)
+        // Campione pronto
+        if (ready == 1)
             return VL53L4CD_ERR_OK;
 
-        // Attende 1 ms
-        device->platform->delay_ms(1);
+        device->platform->delay_ms(WAIT_STEP_MS);
+        elapsed_ms += WAIT_STEP_MS;
 
-        // Decrementa il timeout
-        timeout--;
-
-    } while (timeout > 0);
+    } while (elapsed_ms <= timeout_ms);
 
     return VL53L4CD_ERR_TIMEOUT;
+}
+
+/**
+ * @brief Esegue la calibrazione VHV (very high voltage) e ne attende la fine.
+ *
+ * @param[in] device                Dispositivo VL53L4CD.
+ * @retval VL53L4CD_ERR_OK          Successo.
+ * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+ * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+ * @retval VL53L4CD_ERR_TIMEOUT     Tempo di attesa o della transazione I2C scaduto.
+ */
+static vl53l4cd_err_t run_vhv_calibration(vl53l4cd_t *device)
+{
+    // Verifica il parametro
+    if (!device)
+        return VL53L4CD_ERR_INVALID_ARG;
+
+    VL53L4CD_ERROR_CHECK(write_register_8(device, REG_SYSTEM_START, 0x40));
+
+    VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, STARTUP_TIMEOUT_MS));
+
+    VL53L4CD_ERROR_CHECK(vl53l4cd_clear_interrupt(device));
+
+    return VL53L4CD_ERR_OK;
 }
 
 /**
@@ -385,17 +428,13 @@ static uint32_t xtalk_to_cps(const uint16_t value) { return ((uint32_t)value * 1
 
 vl53l4cd_err_t vl53l4cd_init_core(vl53l4cd_t *device)
 {
-    vl53l4cd_err_t status = VL53L4CD_ERR_OK;
-
     // Verifica i parametri
-    if (!device || !device->platform->delay_ms)
+    if (!device || !device->platform || !device->platform->i2c_read ||
+        !device->platform->i2c_write || !device->platform->delay_ms)
         return VL53L4CD_ERR_INVALID_ARG;
 
-    // Attende l'avvio del sensore (timeout 1000 ms)
-    status = wait_for_boot(device, 1000);
-
-    if (status != VL53L4CD_ERR_OK)
-        return status;
+    // Attende l'avvio del sensore
+    VL53L4CD_ERROR_CHECK(wait_for_boot(device, STARTUP_TIMEOUT_MS));
 
     // =========================================================
     // Verifica se l'ID del dispositivo coincide con il VL53L4CD
@@ -422,16 +461,7 @@ vl53l4cd_err_t vl53l4cd_init_core(vl53l4cd_t *device)
     // ==================================
     // Calibrazione very-high-voltage VHV
     // ==================================
-    VL53L4CD_ERROR_CHECK(write_register_8(device, REG_SYSTEM_START, 0x40));
-
-    // Attende il dato da leggere (timeout 1000 ms)
-    status = wait_for_data_ready(device, 1000);
-
-    if (status != VL53L4CD_ERR_OK)
-        return status;
-
-    // Elimina gli interrupt pendenti
-    VL53L4CD_ERROR_CHECK(vl53l4cd_clear_interrupt(device));
+    VL53L4CD_ERROR_CHECK(run_vhv_calibration(device));
 
     // Disabilita l'acquisizione dei dati
     VL53L4CD_ERROR_CHECK(vl53l4cd_stop_ranging(device));
@@ -454,11 +484,13 @@ vl53l4cd_err_t vl53l4cd_init_core(vl53l4cd_t *device)
 vl53l4cd_err_t vl53l4cd_power_on(vl53l4cd_t *device)
 {
     // Verifica i parametri
-    if (!device || !device->platform->xshut_set_level || !device->platform->delay_ms)
+    if (!device || !device->platform || !device->platform->xshut_set_level ||
+        !device->platform->delay_ms)
         return VL53L4CD_ERR_INVALID_ARG;
 
     // Imposta il pin xshut su HIGH (abilita l'alimentazione)
-    device->platform->xshut_set_level(device->xshut_pin, 1);
+    VL53L4CD_ERROR_CHECK(device->platform->xshut_set_level(device->xshut_pin, 1));
+
     device->platform->delay_ms(10);
 
     return VL53L4CD_ERR_OK;
@@ -467,11 +499,13 @@ vl53l4cd_err_t vl53l4cd_power_on(vl53l4cd_t *device)
 vl53l4cd_err_t vl53l4cd_power_off(vl53l4cd_t *device)
 {
     // Verifica i parametri
-    if (!device || !device->platform->xshut_set_level || !device->platform->delay_ms)
+    if (!device || !device->platform || !device->platform->xshut_set_level ||
+        !device->platform->delay_ms)
         return VL53L4CD_ERR_INVALID_ARG;
 
     // Imposta il pin xshut su LOW (disabilita l'alimentazione)
-    device->platform->xshut_set_level(device->xshut_pin, 0);
+    VL53L4CD_ERROR_CHECK(device->platform->xshut_set_level(device->xshut_pin, 0));
+
     device->platform->delay_ms(10);
 
     return VL53L4CD_ERR_OK;
@@ -480,14 +514,15 @@ vl53l4cd_err_t vl53l4cd_power_off(vl53l4cd_t *device)
 vl53l4cd_err_t vl53l4cd_power_reset(vl53l4cd_t *device)
 {
     // Verifica i parametri
-    if (!device || !device->platform->xshut_set_level || !device->platform->delay_ms)
+    if (!device || !device->platform || !device->platform->xshut_set_level ||
+        !device->platform->delay_ms)
         return VL53L4CD_ERR_INVALID_ARG;
 
     // Imposta il pin xshut su LOW (disabilita l'alimentazione)
-    vl53l4cd_power_off(device);
+    VL53L4CD_ERROR_CHECK(vl53l4cd_power_off(device));
 
     // Imposta il pin xshut su HIGH (abilita l'alimentazione)
-    vl53l4cd_power_on(device);
+    VL53L4CD_ERROR_CHECK(vl53l4cd_power_on(device));
 
     return VL53L4CD_ERR_OK;
 }
@@ -523,11 +558,12 @@ vl53l4cd_err_t vl53l4cd_get_device_id(vl53l4cd_t *device, uint16_t *value)
 vl53l4cd_err_t vl53l4cd_set_i2c_address(vl53l4cd_t *device, const uint8_t address)
 {
     // Verifica i parametri
-    if (!device || !device->platform->update_address || address < 0x0B || address > 0x77)
+    if (!device || !device->platform || !device->platform->update_address || address < 0x0B ||
+        address > 0x77)
         return VL53L4CD_ERR_INVALID_ARG;
 
     // Attende il corretto avvio del sensore
-    VL53L4CD_ERROR_CHECK(wait_for_boot(device, 1000));
+    VL53L4CD_ERROR_CHECK(wait_for_boot(device, STARTUP_TIMEOUT_MS));
 
     // Cambia l'indirizzo I2C del sensore
     VL53L4CD_ERROR_CHECK(write_register_8(device, REG_I2C_SLAVE_DEVICE_ADDRESS, address));
@@ -544,21 +580,39 @@ vl53l4cd_err_t vl53l4cd_start_ranging(vl53l4cd_t *device)
     if (!device)
         return VL53L4CD_ERR_INVALID_ARG;
 
-    uint32_t temp = 0;
-    VL53L4CD_ERROR_CHECK(read_register_32(device, REG_INTERMEASUREMENT_MS, &temp));
+    uint32_t inter_measurement = 0;
+    VL53L4CD_ERROR_CHECK(read_register_32(device, REG_INTERMEASUREMENT_MS, &inter_measurement));
 
-    // Sensore in modalità continua
-    if (temp == 0)
-        VL53L4CD_ERROR_CHECK(write_register_8(device, REG_SYSTEM_START, 0x21));
+    uint8_t interrupt = 0;
+    VL53L4CD_ERROR_CHECK(read_register_8(device, REG_SYSTEM_INTERRUPT, &interrupt));
 
-    // Sensore in modalità autonoma
-    else
-        VL53L4CD_ERROR_CHECK(write_register_8(device, REG_SYSTEM_START, 0x40));
+    // Con le soglie attive il sensore segnala solo i campioni che soddisfano la condizione
+    const bool wait_first_sample = interrupt & 0x20;
 
-    // Elimina un eventuale interrupt pendente
-    vl53l4cd_clear_interrupt(device);
+    // Sospende la callback: il primo campione non va segnalato all'applicazione
+    const vl53l4cd_isr_handler_t isr_handler = device->isr_handler;
 
-    return VL53L4CD_ERR_OK;
+    if (wait_first_sample)
+        device->isr_handler = NULL;
+
+    // Avvia il sensore in modalità continua (0x21) o autonoma (0x40)
+    vl53l4cd_err_t status =
+        write_register_8(device, REG_SYSTEM_START, (inter_measurement == 0) ? 0x21 : 0x40);
+
+    if (status == VL53L4CD_ERR_OK && wait_first_sample)
+        status = wait_for_data_ready(device, SAMPLE_TIMEOUT_MS);
+
+    device->isr_handler = isr_handler;
+
+    // Scarta il primo campione o un eventuale interrupt pendente
+    if (status == VL53L4CD_ERR_OK)
+        status = vl53l4cd_clear_interrupt(device);
+
+    // In caso di errore non lascia la misurazione attiva
+    if (status != VL53L4CD_ERR_OK)
+        vl53l4cd_stop_ranging(device);
+
+    return status;
 }
 
 vl53l4cd_err_t vl53l4cd_stop_ranging(vl53l4cd_t *device)
@@ -651,6 +705,11 @@ vl53l4cd_err_t vl53l4cd_get_range_timing(
     VL53L4CD_ERROR_CHECK(read_register_16(device, REG_RESULT_OSC_CALIBRATE_VAL, &clock_pll));
 
     clock_pll &= 0x03FF;
+
+    // Il sensore in funzione non restituisce mai zero
+    if (clock_pll == 0)
+        return VL53L4CD_ERR_FAIL;
+
     *inter_measurement_ms =
         (uint32_t)((float)temp / (INTER_MEASUREMENT_FACTOR * (float)clock_pll) + 0.5f);
 
@@ -659,6 +718,9 @@ vl53l4cd_err_t vl53l4cd_get_range_timing(
     // ===============================
 
     VL53L4CD_ERROR_CHECK(read_register_16(device, 0x0006, &osc_frequency));
+
+    if (osc_frequency == 0)
+        return VL53L4CD_ERR_FAIL;
 
     VL53L4CD_ERROR_CHECK(read_register_16(device, REG_RANGE_CONFIG_A, &range_config_macrop_high));
 
@@ -707,16 +769,14 @@ vl53l4cd_err_t vl53l4cd_set_range_timing(
 
     VL53L4CD_ERROR_CHECK(read_register_16(device, 0x0006, &osc_frequency));
 
-    if (osc_frequency != 0)
-    {
-        timing_budget_us = timing_budget_ms * 1000;
+    // Il sensore in funzione non restituisce mai zero
+    if (osc_frequency == 0)
+        return VL53L4CD_ERR_FAIL;
 
-        macro_period_us =
-            (uint32_t)((uint32_t)2304 * ((uint32_t)0x40000000 / (uint32_t)osc_frequency)) >> 6;
-    } else
-    {
-        return VL53L4CD_ERR_INVALID_ARG;
-    }
+    timing_budget_us = timing_budget_ms * 1000;
+
+    macro_period_us =
+        (uint32_t)((uint32_t)2304 * ((uint32_t)0x40000000 / (uint32_t)osc_frequency)) >> 6;
 
     // Il sensore è in modalità continua
     if (inter_measurement_ms == 0)
@@ -731,6 +791,10 @@ vl53l4cd_err_t vl53l4cd_set_range_timing(
         VL53L4CD_ERROR_CHECK(read_register_16(device, REG_RESULT_OSC_CALIBRATE_VAL, &clock_pll));
 
         clock_pll &= 0x3FF;
+
+        if (clock_pll == 0)
+            return VL53L4CD_ERR_FAIL;
+
         const float cycles =
             INTER_MEASUREMENT_FACTOR * (float)inter_measurement_ms * (float)clock_pll;
 
@@ -1061,8 +1125,8 @@ vl53l4cd_err_t vl53l4cd_calibrate_offset(
 
     for (size_t i = 0; i < 10; i++)
     {
-        // Attende il dato da leggere (timeout 5000 ms)
-        VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, 5000));
+        // Attende il dato da leggere
+        VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, SAMPLE_TIMEOUT_MS));
 
         // Legge i risultati del sensore
         VL53L4CD_ERROR_CHECK(vl53l4cd_get_result(device, &results));
@@ -1083,8 +1147,8 @@ vl53l4cd_err_t vl53l4cd_calibrate_offset(
 
     for (size_t i = 0; i < nb_samples; i++)
     {
-        // Attende il dato da leggere (timeout 5000 ms)
-        VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, 5000));
+        // Attende il dato da leggere
+        VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, SAMPLE_TIMEOUT_MS));
 
         // Legge i risultati del sensore
         VL53L4CD_ERROR_CHECK(vl53l4cd_get_result(device, &results));
@@ -1135,8 +1199,8 @@ vl53l4cd_err_t vl53l4cd_calibrate_xtalk(
 
     for (size_t i = 0; i < 10; i++)
     {
-        // Attende il dato da leggere (timeout 5000 ms)
-        VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, 5000));
+        // Attende il dato da leggere
+        VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, SAMPLE_TIMEOUT_MS));
 
         // Legge i risultati del sensore
         VL53L4CD_ERROR_CHECK(vl53l4cd_get_result(device, &results));
@@ -1157,8 +1221,8 @@ vl53l4cd_err_t vl53l4cd_calibrate_xtalk(
 
     for (size_t i = 0; i < nb_samples; i++)
     {
-        // Attende il dato da leggere (timeout 5000 ms)
-        VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, 5000));
+        // Attende il dato da leggere
+        VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, SAMPLE_TIMEOUT_MS));
 
         // Legge i risultati del sensore
         VL53L4CD_ERROR_CHECK(vl53l4cd_get_result(device, &results));
@@ -1194,24 +1258,21 @@ vl53l4cd_err_t vl53l4cd_start_temperature_update(vl53l4cd_t *device)
     if (!device)
         return VL53L4CD_ERR_INVALID_ARG;
 
-    VL53L4CD_ERROR_CHECK(write_register_8(device, REG_VHV_CONFIG_TIMEOUT_MACROP_LOOP_BOUND, 0x81));
+    vl53l4cd_err_t status =
+        write_register_8(device, REG_VHV_CONFIG_TIMEOUT_MACROP_LOOP_BOUND, 0x81);
 
-    VL53L4CD_ERROR_CHECK(write_register_8(device, 0x0B, 0x92));
+    if (status == VL53L4CD_ERR_OK)
+        status = write_register_8(device, 0x0B, 0x92);
 
-    VL53L4CD_ERROR_CHECK(write_register_8(device, REG_SYSTEM_START, 0x40));
+    if (status == VL53L4CD_ERR_OK)
+        status = run_vhv_calibration(device);
 
-    // Attende il dato da leggere (timeout 1000 ms)
-    VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, 1000));
-
-    // Elimina l'interrupt
-    VL53L4CD_ERROR_CHECK(vl53l4cd_clear_interrupt(device));
-
-    // Termina l'acquisizione dei dati
+    // Ferma il sensore e ripristina la configurazione, anche in caso di errore
     VL53L4CD_ERROR_CHECK(vl53l4cd_stop_ranging(device));
 
     VL53L4CD_ERROR_CHECK(write_register_8(device, REG_VHV_CONFIG_TIMEOUT_MACROP_LOOP_BOUND, 0x09));
 
-    VL53L4CD_ERROR_CHECK(write_register_8(device, 0x0B, 0));
+    VL53L4CD_ERROR_CHECK(write_register_8(device, 0x0B, 0x00));
 
-    return VL53L4CD_ERR_OK;
+    return status;
 }
