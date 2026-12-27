@@ -59,6 +59,9 @@ static const uint16_t VL53L4CD_SENSOR_ID = 0xEBAA;
 // Converte l'inter-measurement da ms a cicli dell'oscillatore interno
 static const float INTER_MEASUREMENT_FACTOR = 1.055f;
 
+// Valore massimo di xtalk contenuto nel registro, in cps/SPAD
+static const uint32_t XTALK_MAX_CPS = 127998;
+
 // Intervallo tra due letture durante un'attesa, in ms
 static const uint32_t WAIT_STEP_MS = 10;
 
@@ -67,6 +70,18 @@ static const uint32_t STARTUP_TIMEOUT_MS = 1000;
 
 // Tempo massimo di arrivo di un campione, in ms: inter-measurement massimo (5000) più un margine
 static const uint32_t SAMPLE_TIMEOUT_MS = 6000;
+
+// Campioni scartati per preriscaldare il sensore prima di una calibrazione
+static const uint8_t WARMUP_SAMPLES = 10;
+
+/**
+ * @brief Definisce la somma dei campioni raccolti durante una calibrazione.
+ */
+typedef struct {
+    uint32_t distance_mm;      // Distanza in mm
+    uint32_t signal_rate_kcps; // Segnale in kcps
+    uint32_t number_of_spad;   // SPAD attivi
+} sample_sum_t;
 
 /**
  * @brief Valori di default dei registri durante lo stato power of reset.
@@ -419,12 +434,100 @@ static vl53l4cd_err_t run_vhv_calibration(vl53l4cd_t *device)
 }
 
 /**
- * @brief Converte in cps il valore di Xtalk letto dal registro.
+ * @brief Preriscalda il sensore e somma i campioni validi. Non ferma la misurazione.
  *
- * @param[in] value Valore del registro: kcps moltiplicati per 512.
- * @return Valore di Xtalk in cps.
+ * @param[in]  device               Dispositivo VL53L4CD.
+ * @param[in]  nb_samples           Numero di campioni validi da sommare.
+ * @param[out] sum                  Somma dei campioni.
+ * @retval VL53L4CD_ERR_OK          Successo.
+ * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+ * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C o troppi campioni non validi.
+ * @retval VL53L4CD_ERR_TIMEOUT     Tempo di attesa o della transazione I2C scaduto.
  */
-static uint32_t xtalk_to_cps(const uint16_t value) { return ((uint32_t)value * 1000 + 256) / 512; }
+static vl53l4cd_err_t collect_samples(
+    vl53l4cd_t *device,
+    const uint8_t nb_samples,
+    sample_sum_t *sum
+)
+{
+    // Verifica i parametri
+    if (!device || !sum)
+        return VL53L4CD_ERR_INVALID_ARG;
+
+    // Preriscalda il sensore
+    VL53L4CD_ERROR_CHECK(vl53l4cd_start_ranging(device));
+
+    for (uint8_t i = 0; i < WARMUP_SAMPLES; i++)
+    {
+        VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, SAMPLE_TIMEOUT_MS));
+
+        VL53L4CD_ERROR_CHECK(vl53l4cd_clear_interrupt(device));
+    }
+
+    VL53L4CD_ERROR_CHECK(vl53l4cd_stop_ranging(device));
+
+    // Somma i campioni validi
+    *sum = (sample_sum_t){0};
+
+    VL53L4CD_ERROR_CHECK(vl53l4cd_start_ranging(device));
+
+    uint8_t valid = 0;
+
+    // Termina se più della metà dei campioni non è valida
+    for (uint16_t i = 0; i < 2 * nb_samples && valid < nb_samples; i++)
+    {
+        VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, SAMPLE_TIMEOUT_MS));
+
+        vl53l4cd_result_t result;
+        VL53L4CD_ERROR_CHECK(vl53l4cd_get_result(device, &result));
+
+        VL53L4CD_ERROR_CHECK(vl53l4cd_clear_interrupt(device));
+
+        // Scarta i campioni non validi
+        if (result.range_status != 0)
+            continue;
+
+        sum->distance_mm += result.distance_mm;
+        sum->signal_rate_kcps += result.signal_rate_kcps;
+        sum->number_of_spad += result.number_of_spad;
+        valid++;
+    }
+
+    return (valid == nb_samples) ? VL53L4CD_ERR_OK : VL53L4CD_ERR_FAIL;
+}
+
+/**
+ * @brief Raccoglie i campioni di una calibrazione e ferma la misurazione, anche in caso di errore.
+ *
+ * @param[in]  device               Dispositivo VL53L4CD.
+ * @param[in]  nb_samples           Numero di campioni validi da sommare.
+ * @param[out] sum                  Somma dei campioni.
+ * @retval VL53L4CD_ERR_OK          Successo.
+ * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+ * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C o troppi campioni non validi.
+ * @retval VL53L4CD_ERR_TIMEOUT     Tempo di attesa o della transazione I2C scaduto.
+ */
+static vl53l4cd_err_t measure_samples(
+    vl53l4cd_t *device,
+    const uint8_t nb_samples,
+    sample_sum_t *sum
+)
+{
+    // Verifica i parametri
+    if (!device || !sum)
+        return VL53L4CD_ERR_INVALID_ARG;
+
+    // Sospende la callback: i campioni non vanno segnalati all'applicazione
+    const vl53l4cd_isr_handler_t isr_handler = device->isr_handler;
+    device->isr_handler                      = NULL;
+
+    const vl53l4cd_err_t status      = collect_samples(device, nb_samples, sum);
+    const vl53l4cd_err_t stop_status = vl53l4cd_stop_ranging(device);
+
+    device->isr_handler = isr_handler;
+
+    return (status != VL53L4CD_ERR_OK) ? status : stop_status;
+}
 
 vl53l4cd_err_t vl53l4cd_init_core(vl53l4cd_t *device)
 {
@@ -883,7 +986,8 @@ vl53l4cd_err_t vl53l4cd_get_xtalk(vl53l4cd_t *device, uint32_t *xtalk_cps)
     uint16_t temp = 0;
     VL53L4CD_ERROR_CHECK(read_register_16(device, REG_XTALK_PLANE_OFFSET_KCPS, &temp));
 
-    *xtalk_cps = xtalk_to_cps(temp);
+    // Il registro contiene i kcps moltiplicati per 512
+    *xtalk_cps = ((uint32_t)temp * 1000 + 256) / 512;
 
     return VL53L4CD_ERR_OK;
 }
@@ -891,7 +995,7 @@ vl53l4cd_err_t vl53l4cd_get_xtalk(vl53l4cd_t *device, uint32_t *xtalk_cps)
 vl53l4cd_err_t vl53l4cd_set_xtalk(vl53l4cd_t *device, const uint32_t xtalk_cps)
 {
     // Verifica i parametri
-    if (!device || xtalk_cps > 127998)
+    if (!device || xtalk_cps > XTALK_MAX_CPS)
         return VL53L4CD_ERR_INVALID_ARG;
 
     // Il registro contiene i kcps moltiplicati per 512
@@ -1106,69 +1210,40 @@ vl53l4cd_err_t vl53l4cd_calibrate_offset(
         nb_samples < 5)
         return VL53L4CD_ERR_INVALID_ARG;
 
-    uint16_t tmp_off;
-    int16_t avg_distance = 0;
-    vl53l4cd_result_t results;
+    // Salva i registri dell'offset [0x1E, 0x23]
+    uint8_t backup[6];
+    VL53L4CD_ERROR_CHECK(
+        device->platform->i2c_read(device, REG_RANGE_OFFSET_MM, sizeof(backup), backup)
+    );
 
-    VL53L4CD_ERROR_CHECK(write_register_16(device, REG_RANGE_OFFSET_MM, 0x0000));
+    // Misura la distanza senza correzione
+    sample_sum_t sum      = {0};
+    vl53l4cd_err_t status = vl53l4cd_set_offset(device, 0);
 
-    VL53L4CD_ERROR_CHECK(write_register_16(device, REG_INNER_OFFSET_MM, 0x0000));
+    if (status == VL53L4CD_ERR_OK)
+        status = measure_samples(device, nb_samples, &sum);
 
-    VL53L4CD_ERROR_CHECK(write_register_16(device, REG_OUTER_OFFSET_MM, 0x0000));
-
-    // ==================================================
-    // Esegue 10 misurazioni per preriscaldare il sensore
-    // ==================================================
-
-    // Avvia l'acquisizione dei dati
-    VL53L4CD_ERROR_CHECK(vl53l4cd_start_ranging(device));
-
-    for (size_t i = 0; i < 10; i++)
+    if (status == VL53L4CD_ERR_OK)
     {
-        // Attende il dato da leggere
-        VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, SAMPLE_TIMEOUT_MS));
+        // Distanza media, arrotondata al valore più vicino
+        const int32_t distance_mm = (int32_t)((sum.distance_mm + nb_samples / 2) / nb_samples);
+        const int32_t offset_mm   = target_dist_mm - distance_mm;
 
-        // Legge i risultati del sensore
-        VL53L4CD_ERROR_CHECK(vl53l4cd_get_result(device, &results));
+        // Un offset fuori dal registro indica una misura errata
+        if (offset_mm < -1024)
+            status = VL53L4CD_ERR_FAIL;
+        else
+            status = vl53l4cd_set_offset(device, (int16_t)offset_mm);
 
-        // Elimina l'interrupt
-        VL53L4CD_ERROR_CHECK(vl53l4cd_clear_interrupt(device));
+        if (status == VL53L4CD_ERR_OK)
+            *measured_offset_mm = (int16_t)offset_mm;
     }
 
-    // Termina l'acquisizione dei dati
-    VL53L4CD_ERROR_CHECK(vl53l4cd_stop_ranging(device));
+    // In caso di errore ripristina l'offset precedente
+    if (status != VL53L4CD_ERR_OK)
+        device->platform->i2c_write(device, REG_RANGE_OFFSET_MM, sizeof(backup), backup);
 
-    // ==================================
-    // Esegue la calibrazione dell'offset
-    // ==================================
-
-    // Avvia l'acquisizione dei dati
-    VL53L4CD_ERROR_CHECK(vl53l4cd_start_ranging(device));
-
-    for (size_t i = 0; i < nb_samples; i++)
-    {
-        // Attende il dato da leggere
-        VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, SAMPLE_TIMEOUT_MS));
-
-        // Legge i risultati del sensore
-        VL53L4CD_ERROR_CHECK(vl53l4cd_get_result(device, &results));
-
-        // Elimina l'interrupt
-        VL53L4CD_ERROR_CHECK(vl53l4cd_clear_interrupt(device));
-
-        avg_distance += (int16_t)results.distance_mm;
-    }
-
-    // Termina l'acquisizione dei dati
-    VL53L4CD_ERROR_CHECK(vl53l4cd_stop_ranging(device));
-
-    avg_distance /= nb_samples;
-    *measured_offset_mm = target_dist_mm - avg_distance;
-    tmp_off             = (uint16_t)*measured_offset_mm * 4;
-
-    VL53L4CD_ERROR_CHECK(write_register_16(device, REG_RANGE_OFFSET_MM, tmp_off));
-
-    return VL53L4CD_ERR_OK;
+    return status;
 }
 
 vl53l4cd_err_t vl53l4cd_calibrate_xtalk(
@@ -1179,77 +1254,49 @@ vl53l4cd_err_t vl53l4cd_calibrate_xtalk(
 )
 {
     // Verifica i parametri
-    if (!device || !measured_xtalk_cps || target_dist_mm < 50 || target_dist_mm > 1000 ||
+    if (!device || !measured_xtalk_cps || target_dist_mm < 50 || target_dist_mm > 5000 ||
         nb_samples < 5)
         return VL53L4CD_ERR_INVALID_ARG;
 
-    uint16_t cal_xtalk     = 0;
-    float average_signal   = 0.0f;
-    float average_distance = 0.0f;
-    float average_spad_nb  = 0.0f;
-    float tmp_xtalk;
-    vl53l4cd_result_t results;
+    // Salva i registri dell'xtalk [0x16, 0x1B]
+    uint8_t backup[6];
+    VL53L4CD_ERROR_CHECK(
+        device->platform->i2c_read(device, REG_XTALK_PLANE_OFFSET_KCPS, sizeof(backup), backup)
+    );
 
-    // ==================================================
-    // Esegue 10 misurazioni per preriscaldare il sensore
-    // ==================================================
+    // Misura il segnale senza correzione
+    sample_sum_t sum      = {0};
+    vl53l4cd_err_t status = vl53l4cd_set_xtalk(device, 0);
 
-    // Avvia l'acquisizione dei dati
-    VL53L4CD_ERROR_CHECK(vl53l4cd_start_ranging(device));
+    if (status == VL53L4CD_ERR_OK)
+        status = measure_samples(device, nb_samples, &sum);
 
-    for (size_t i = 0; i < 10; i++)
+    if (status == VL53L4CD_ERR_OK)
     {
-        // Attende il dato da leggere
-        VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, SAMPLE_TIMEOUT_MS));
+        const float distance_mm = (float)sum.distance_mm / (float)nb_samples;
+        const float signal_cps  = 1000.0f * (float)sum.signal_rate_kcps / (float)sum.number_of_spad;
 
-        // Legge i risultati del sensore
-        VL53L4CD_ERROR_CHECK(vl53l4cd_get_result(device, &results));
+        // Il vetro riduce la distanza misurata: la parte mancante è il segnale che riflette
+        const float xtalk_cps = signal_cps * (1.0f - distance_mm / (float)target_dist_mm);
 
-        // Elimina l'interrupt
-        VL53L4CD_ERROR_CHECK(vl53l4cd_clear_interrupt(device));
+        // Se la distanza non è ridotta non serve nessuna correzione
+        const uint32_t value = (xtalk_cps > 0.0f) ? (uint32_t)(xtalk_cps + 0.5f) : 0;
+
+        // Un valore fuori dal registro indica una misura errata
+        if (value > XTALK_MAX_CPS)
+            status = VL53L4CD_ERR_FAIL;
+        else
+            status = vl53l4cd_set_xtalk(device, value);
+
+        if (status == VL53L4CD_ERR_OK)
+            *measured_xtalk_cps = value;
     }
 
-    // Termina l'acquisizione dei dati
-    VL53L4CD_ERROR_CHECK(vl53l4cd_stop_ranging(device));
+    // In caso di errore ripristina l'xtalk precedente
+    if (status != VL53L4CD_ERR_OK)
+        device->platform->i2c_write(device, REG_XTALK_PLANE_OFFSET_KCPS, sizeof(backup), backup);
 
-    // =================================
-    // Esegue la calibrazione dell'xtalk
-    // =================================
-
-    // Avvia l'acquisizione dei dati
-    VL53L4CD_ERROR_CHECK(vl53l4cd_start_ranging(device));
-
-    for (size_t i = 0; i < nb_samples; i++)
-    {
-        // Attende il dato da leggere
-        VL53L4CD_ERROR_CHECK(wait_for_data_ready(device, SAMPLE_TIMEOUT_MS));
-
-        // Legge i risultati del sensore
-        VL53L4CD_ERROR_CHECK(vl53l4cd_get_result(device, &results));
-
-        // Elimina l'interrupt
-        VL53L4CD_ERROR_CHECK(vl53l4cd_clear_interrupt(device));
-
-        average_distance += (float)results.distance_mm;
-        average_spad_nb += (float)results.number_of_spad;
-        average_signal += (float)results.signal_rate_kcps;
-    }
-
-    // Termina l'acquisizione dei dati
-    VL53L4CD_ERROR_CHECK(vl53l4cd_stop_ranging(device));
-
-    average_distance /= (float)nb_samples;
-    average_spad_nb /= (float)nb_samples;
-    average_signal /= (float)nb_samples;
-
-    tmp_xtalk = 512.0f * (average_signal * (1.0f - (average_distance / (float)target_dist_mm))) /
-        average_spad_nb;
-    cal_xtalk           = (uint16_t)tmp_xtalk;
-    *measured_xtalk_cps = xtalk_to_cps(cal_xtalk);
-
-    VL53L4CD_ERROR_CHECK(write_register_16(device, REG_XTALK_PLANE_OFFSET_KCPS, cal_xtalk));
-
-    return VL53L4CD_ERR_OK;
+    return status;
 }
 
 vl53l4cd_err_t vl53l4cd_start_temperature_update(vl53l4cd_t *device)

@@ -295,7 +295,7 @@ extern "C" {
      * quando una protezione in vetro è posta sopra il sensore.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[out] xtalk_cps            Valore di Xtalk in cps.
+     * @param[out] xtalk_cps            Valore di Xtalk in cps/SPAD.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
@@ -308,7 +308,7 @@ extern "C" {
      * quando una protezione in vetro è posta sopra il sensore.
      *
      * @param[in] device                Dispositivo VL53L4CD.
-     * @param[in] xtalk_cps             Valore di Xtalk in cps [0, 127998], 0: default.
+     * @param[in] xtalk_cps             Valore di Xtalk in cps/SPAD [0, 127998], 0: default.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
@@ -474,39 +474,40 @@ extern "C" {
     );
 
     /**
-     * @brief Esegue una calibrazione dell'offset. Il quale corrisponde alla differenza in
-     * millimetri tra la distanza reale e quella misurata. Si consiglia di eseguire la procedura su
-     * un target grigio rifrettente al 17% lontano 100 mm dal dispositivo. Il valore di offset
-     * restituito viene programmato all'interno del dispositivo.
+     * @brief Calibra l'offset, cioè la differenza in mm tra la distanza reale e quella misurata, e
+     * lo imposta nel dispositivo. Si consiglia un target grigio con riflettanza del 17%, a 100 mm e
+     * al buio. Va eseguita prima della calibrazione dell'xtalk, con il dispositivo fermo. In caso
+     * di errore resta impostato l'offset precedente.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[in]  target_dist_mm       Valore della distanza reale in mm del target.
-     * @param[in]  nb_samples           Numero dei campioni (5, 255), 10: default.
-     * @param[out] measured_offset_mm   Valore dell'offset ottenuto dalla calibrazione.
+     * @param[in]  target_dist_mm       Distanza reale del target in mm [50, 1000].
+     * @param[in]  nb_samples           Numero di campioni validi [5, 255], 20: consigliato.
+     * @param[out] measured_offset_mm   Offset ottenuto in mm.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
-     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C o misure non valide.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo di attesa o della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_calibrate_offset(
         vl53l4cd_t *device,
         const int16_t target_dist_mm,
         const uint8_t nb_samples,
-        int16_t *p_measured_offset_mm
+        int16_t *measured_offset_mm
     );
 
     /**
-     * @brief Esegue una calibrazione Xtalk. Il quale rappresenta la correzione da applicare al
-     * sensore quando una protezione in vetro è posta sopra il sensore. Il valore di Xtalk
-     * restituito viene programmato all'interno del dispositivo.
+     * @brief Calibra l'xtalk, cioè il segnale riflesso da un vetro posto sopra il dispositivo, e lo
+     * imposta nel dispositivo. Si consiglia un target grigio con riflettanza del 17%, alla distanza
+     * massima misurata ancora correttamente. Va eseguita dopo la calibrazione dell'offset, con il
+     * dispositivo fermo. In caso di errore resta impostato l'xtalk precedente.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[in]  target_dist_mm       Valore della distanza reale in mm del target.
-     * @param[in]  nb_samples           Numero dei campioni (5, 255), 10: default.
-     * @param[out] measured_xtalk_cps   Valore di Xtalk in cps ottenuto dalla calibrazione.
+     * @param[in]  target_dist_mm       Distanza reale del target in mm [50, 5000].
+     * @param[in]  nb_samples           Numero di campioni validi [5, 255], 20: consigliato.
+     * @param[out] measured_xtalk_cps   Xtalk ottenuto in cps/SPAD (0: nessuna correzione).
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
-     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+     * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C o misure non valide.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo di attesa o della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_calibrate_xtalk(
