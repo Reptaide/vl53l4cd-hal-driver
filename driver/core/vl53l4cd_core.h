@@ -16,10 +16,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VL53L4CD_I2C_DEFAULT_ADDRESS 0x29U   // Indirizzo I2C dopo ogni accensione
-#define VL53L4CD_I2C_MIN_ADDRESS     0x08U   // Primo indirizzo I2C non riservato
-#define VL53L4CD_I2C_MAX_ADDRESS     0x77U   // Ultimo indirizzo I2C non riservato
-#define VL53L4CD_I2C_MAX_SCL_SPEED   400000U // Velocità massima del bus I2C in Hz
+#define VL53L4CD_I2C_DEFAULT_ADDRESS  0x29U   // Indirizzo I2C dopo ogni accensione
+#define VL53L4CD_I2C_MIN_ADDRESS      0x08U   // Primo indirizzo I2C non riservato
+#define VL53L4CD_I2C_MAX_ADDRESS      0x77U   // Ultimo indirizzo I2C non riservato
+#define VL53L4CD_I2C_MAX_SCL_SPEED    400000U // Velocità massima del bus I2C in Hz
+#define VL53L4CD_I2C_MAX_WRITE_LENGTH 32U     // Byte massimi scritti in una transazione I2C
 
 #ifdef __cplusplus
 extern "C" {

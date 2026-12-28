@@ -33,24 +33,18 @@ static const uint16_t REG_I2C_SLAVE_DEVICE_ADDRESS             = 0x0001U;
 static const uint16_t REG_OSC_FREQUENCY                        = 0x0006U;
 static const uint16_t REG_VHV_CONFIG_TIMEOUT_MACROP_LOOP_BOUND = 0x0008U;
 static const uint16_t REG_VHV_CONFIG_INIT                      = 0x000BU;
-static const uint16_t REG_XTALK_PLANE_OFFSET_KCPS              = 0x0016U;
-static const uint16_t REG_XTALK_X_PLANE_GRADIENT_KCPS          = 0x0018U;
-static const uint16_t REG_XTALK_Y_PLANE_GRADIENT_KCPS          = 0x001AU;
-static const uint16_t REG_RANGE_OFFSET_MM                      = 0x001EU;
-static const uint16_t REG_INNER_OFFSET_MM                      = 0x0020U;
-static const uint16_t REG_OUTER_OFFSET_MM                      = 0x0022U;
+static const uint16_t REG_XTALK_PLANE_OFFSET_KCPS              = 0x0016U; // Registri [0x16, 0x1B]
+static const uint16_t REG_RANGE_OFFSET_MM                      = 0x001EU; // Registri [0x1E, 0x23]
 static const uint16_t REG_DSS_CONFIG_TARGET_RATE               = 0x0024U;
 static const uint16_t REG_DEFAULT_CONFIG                       = 0x002DU;
-static const uint16_t REG_GPIO_HV_MUX_CTRL                     = 0x0030U;
-static const uint16_t REG_GPIO_TIO_HV_STATUS                   = 0x0031U;
+static const uint16_t REG_GPIO_HV_MUX_CTRL                     = 0x0030U; // Registri [0x30, 0x31]
 static const uint16_t REG_SYSTEM_INTERRUPT                     = 0x0046U;
 static const uint16_t REG_RANGE_CONFIG_A                       = 0x005EU;
 static const uint16_t REG_RANGE_CONFIG_B                       = 0x0061U;
 static const uint16_t REG_RANGE_CONFIG_SIGMA_THRESH            = 0x0064U;
 static const uint16_t REG_MIN_COUNT_RATE_RTN_LIMIT_MCPS        = 0x0066U;
 static const uint16_t REG_INTERMEASUREMENT_MS                  = 0x006CU;
-static const uint16_t REG_THRESH_HIGH                          = 0x0072U;
-static const uint16_t REG_THRESH_LOW                           = 0x0074U;
+static const uint16_t REG_THRESH_HIGH                          = 0x0072U; // Registri [0x72, 0x75]
 static const uint16_t REG_SYSTEM_INTERRUPT_CLEAR               = 0x0086U;
 static const uint16_t REG_SYSTEM_START                         = 0x0087U;
 static const uint16_t REG_RESULT_RANGE_STATUS                  = 0x0089U;
@@ -61,7 +55,7 @@ static const uint16_t REG_IDENTIFICATION_MODEL_ID              = 0x010FU;
 // Bit 4 del registro GPIO_HV_MUX_CTRL (1: interrupt attivo basso, 0: attivo alto)
 static const uint8_t MASK_GPIO_HV_MUX_CTRL_POLARITY = 0x10U;
 
-// Bit 0 del registro GPIO_TIO_HV_STATUS: livello del pin di interrupt
+// Bit 0 del registro GPIO_TIO_HV_STATUS (0x31): livello del pin di interrupt
 static const uint8_t MASK_GPIO_TIO_HV_STATUS_LEVEL = 0x01U;
 
 // Comandi del registro SYSTEM_START
@@ -377,6 +371,62 @@ static vl53l4cd_err_t write_register_32(
 }
 
 /**
+ * @brief Legge in burst più registri consecutivi, tramite il protocollo I2C.
+ *
+ * @param[in]  device               Dispositivo VL53L4CD.
+ * @param[in]  reg                  Primo registro da leggere.
+ * @param[in]  length               Numero di byte da leggere.
+ * @param[out] data                 Buffer in cui salvare i dati letti.
+ * @retval VL53L4CD_ERR_OK          Successo.
+ * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+ * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+ * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
+ */
+static vl53l4cd_err_t read_register_burst(
+    const vl53l4cd_t *device,
+    const uint16_t reg,
+    const size_t length,
+    uint8_t *data
+)
+{
+    // Verifica i parametri
+    if (!device || !data || length == 0U)
+        return VL53L4CD_ERR_INVALID_ARG;
+
+    VL53L4CD_ERROR_CHECK(device->platform->i2c_read(device->context, reg, length, data));
+
+    return VL53L4CD_ERR_OK;
+}
+
+/**
+ * @brief Scrive in burst più registri consecutivi, tramite il protocollo I2C.
+ *
+ * @param[in] device                Dispositivo VL53L4CD.
+ * @param[in] reg                   Primo registro da scrivere.
+ * @param[in] length                Numero di byte da scrivere [1, 32].
+ * @param[in] data                  Dati da scrivere.
+ * @retval VL53L4CD_ERR_OK          Successo.
+ * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+ * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
+ * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
+ */
+static vl53l4cd_err_t write_register_burst(
+    const vl53l4cd_t *device,
+    const uint16_t reg,
+    const size_t length,
+    const uint8_t *data
+)
+{
+    // Verifica i parametri
+    if (!device || !data || length == 0U || length > VL53L4CD_I2C_MAX_WRITE_LENGTH)
+        return VL53L4CD_ERR_INVALID_ARG;
+
+    VL53L4CD_ERROR_CHECK(device->platform->i2c_write(device->context, reg, length, data));
+
+    return VL53L4CD_ERR_OK;
+}
+
+/**
  * @brief Attende l'avvio del dispositivo o lo scadere del timeout.
  *
  * @param[in] device                Dispositivo VL53L4CD.
@@ -630,9 +680,18 @@ vl53l4cd_err_t vl53l4cd_init_core(vl53l4cd_t *device)
     if (device_id != DEVICE_ID)
         return VL53L4CD_ERR_FAIL;
 
-    // Carica la configurazione di default
-    for (uint16_t i = 0; i < sizeof(DEFAULT_CONFIG); i++)
-        VL53L4CD_ERROR_CHECK(write_register_8(device, REG_DEFAULT_CONFIG + i, DEFAULT_CONFIG[i]));
+    // Carica in burst la configurazione di default, divisa in blocchi
+    for (uint16_t i = 0; i < sizeof(DEFAULT_CONFIG); i += VL53L4CD_I2C_MAX_WRITE_LENGTH)
+    {
+        size_t length = sizeof(DEFAULT_CONFIG) - i;
+
+        if (length > VL53L4CD_I2C_MAX_WRITE_LENGTH)
+            length = VL53L4CD_I2C_MAX_WRITE_LENGTH;
+
+        VL53L4CD_ERROR_CHECK(
+            write_register_burst(device, REG_DEFAULT_CONFIG + i, length, &DEFAULT_CONFIG[i])
+        );
+    }
 
     // Esegue la calibrazione VHV
     VL53L4CD_ERROR_CHECK(run_vhv_calibration(device));
@@ -820,7 +879,7 @@ vl53l4cd_err_t vl53l4cd_get_result(const vl53l4cd_t *device, vl53l4cd_result_t *
     // [13, 14]: distanza
     uint8_t buffer[15];
     VL53L4CD_ERROR_CHECK(
-        device->platform->i2c_read(device->context, REG_RESULT_RANGE_STATUS, 15, buffer)
+        read_register_burst(device, REG_RESULT_RANGE_STATUS, sizeof(buffer), buffer)
     );
 
     // Il numero di SPAD è in formato 8.8: il byte LSB contiene la parte decimale
@@ -1027,11 +1086,9 @@ vl53l4cd_err_t vl53l4cd_set_offset(const vl53l4cd_t *device, const int16_t offse
 
     const uint16_t temp = (uint16_t)((uint16_t)offset_mm * 4);
 
-    VL53L4CD_ERROR_CHECK(write_register_16(device, REG_RANGE_OFFSET_MM, temp));
-
-    VL53L4CD_ERROR_CHECK(write_register_16(device, REG_INNER_OFFSET_MM, 0x0000));
-
-    VL53L4CD_ERROR_CHECK(write_register_16(device, REG_OUTER_OFFSET_MM, 0x0000));
+    // Scrive in burst l'offset [0, 1] e azzera gli offset interno ed esterno [2, 5]
+    const uint8_t buffer[6] = {(uint8_t)(temp >> 8), (uint8_t)temp};
+    VL53L4CD_ERROR_CHECK(write_register_burst(device, REG_RANGE_OFFSET_MM, sizeof(buffer), buffer));
 
     return VL53L4CD_ERR_OK;
 }
@@ -1060,11 +1117,11 @@ vl53l4cd_err_t vl53l4cd_set_xtalk(const vl53l4cd_t *device, const uint32_t xtalk
     // Il registro contiene i kcps moltiplicati per 512
     const uint16_t temp = (uint16_t)((xtalk_cps * 512 + 500) / 1000);
 
-    VL53L4CD_ERROR_CHECK(write_register_16(device, REG_XTALK_X_PLANE_GRADIENT_KCPS, 0x0000));
-
-    VL53L4CD_ERROR_CHECK(write_register_16(device, REG_XTALK_Y_PLANE_GRADIENT_KCPS, 0x0000));
-
-    VL53L4CD_ERROR_CHECK(write_register_16(device, REG_XTALK_PLANE_OFFSET_KCPS, temp));
+    // Scrive in burst l'xtalk [0, 1] e azzera i gradienti X e Y [2, 5]
+    const uint8_t buffer[6] = {(uint8_t)(temp >> 8), (uint8_t)temp};
+    VL53L4CD_ERROR_CHECK(
+        write_register_burst(device, REG_XTALK_PLANE_OFFSET_KCPS, sizeof(buffer), buffer)
+    );
 
     return VL53L4CD_ERR_OK;
 }
@@ -1080,24 +1137,21 @@ vl53l4cd_err_t vl53l4cd_get_detection_thresholds(
     if (!device || !low_dist_mm || !high_dist_mm || !window)
         return VL53L4CD_ERR_INVALID_ARG;
 
-    uint8_t temp_8   = 0;
-    uint16_t temp_16 = 0;
+    // Legge in burst le soglie: superiore nei bit [16-31], inferiore nei bit [0-15]
+    uint32_t thresholds = 0;
+    VL53L4CD_ERROR_CHECK(read_register_32(device, REG_THRESH_HIGH, &thresholds));
 
-    VL53L4CD_ERROR_CHECK(read_register_16(device, REG_THRESH_LOW, &temp_16));
+    uint8_t interrupt = 0;
+    VL53L4CD_ERROR_CHECK(read_register_8(device, REG_SYSTEM_INTERRUPT, &interrupt));
 
-    *low_dist_mm = temp_16;
-
-    VL53L4CD_ERROR_CHECK(read_register_16(device, REG_THRESH_HIGH, &temp_16));
-
-    *high_dist_mm = temp_16;
-
-    VL53L4CD_ERROR_CHECK(read_register_8(device, REG_SYSTEM_INTERRUPT, &temp_8));
+    *low_dist_mm  = (uint16_t)thresholds;
+    *high_dist_mm = (uint16_t)(thresholds >> 16);
 
     // Bit 5 attivo: segnala ogni campione. Altrimenti la condizione è nei bit [1:0]
-    if (temp_8 & VL53L4CD_WINDOW_NONE)
+    if (interrupt & VL53L4CD_WINDOW_NONE)
         *window = VL53L4CD_WINDOW_NONE;
     else
-        *window = (vl53l4cd_window_t)(temp_8 & 0x03);
+        *window = (vl53l4cd_window_t)(interrupt & 0x03);
 
     return VL53L4CD_ERR_OK;
 }
@@ -1114,9 +1168,9 @@ vl53l4cd_err_t vl53l4cd_set_detection_thresholds(
         (window > VL53L4CD_WINDOW_INSIDE && window != VL53L4CD_WINDOW_NONE))
         return VL53L4CD_ERR_INVALID_ARG;
 
-    VL53L4CD_ERROR_CHECK(write_register_16(device, REG_THRESH_LOW, low_dist_mm));
-
-    VL53L4CD_ERROR_CHECK(write_register_16(device, REG_THRESH_HIGH, high_dist_mm));
+    // Scrive in burst le soglie: superiore nei bit [16-31], inferiore nei bit [0-15]
+    const uint32_t thresholds = ((uint32_t)high_dist_mm << 16) | low_dist_mm;
+    VL53L4CD_ERROR_CHECK(write_register_32(device, REG_THRESH_HIGH, thresholds));
 
     VL53L4CD_ERROR_CHECK(write_register_8(device, REG_SYSTEM_INTERRUPT, (uint8_t)window));
 
@@ -1228,15 +1282,13 @@ vl53l4cd_err_t vl53l4cd_check_for_data_ready(const vl53l4cd_t *device, uint8_t *
     if (!device || !value)
         return VL53L4CD_ERR_INVALID_ARG;
 
-    vl53l4cd_int_polarity_t polarity = VL53L4CD_INT_ACTIVE_LOW;
-    VL53L4CD_ERROR_CHECK(vl53l4cd_get_interrupt_polarity(device, &polarity));
-
-    uint8_t temp = 0;
-    VL53L4CD_ERROR_CHECK(read_register_8(device, REG_GPIO_TIO_HV_STATUS, &temp));
+    // Legge in burst la polarità (GPIO_HV_MUX_CTRL) e il livello (GPIO_TIO_HV_STATUS) del pin
+    uint16_t temp = 0;
+    VL53L4CD_ERROR_CHECK(read_register_16(device, REG_GPIO_HV_MUX_CTRL, &temp));
 
     // Il campione è pronto quando il pin è al livello attivo
+    const uint8_t active_level = ((temp >> 8) & MASK_GPIO_HV_MUX_CTRL_POLARITY) ? 0U : 1U;
     const uint8_t level        = temp & MASK_GPIO_TIO_HV_STATUS_LEVEL;
-    const uint8_t active_level = (polarity == VL53L4CD_INT_ACTIVE_HIGH) ? 1U : 0U;
 
     *value = (level == active_level) ? 1U : 0U;
 
@@ -1285,9 +1337,7 @@ vl53l4cd_err_t vl53l4cd_calibrate_offset(
 
     // Salva i registri dell'offset [0x1E, 0x23]
     uint8_t backup[6];
-    VL53L4CD_ERROR_CHECK(
-        device->platform->i2c_read(device->context, REG_RANGE_OFFSET_MM, 6, backup)
-    );
+    VL53L4CD_ERROR_CHECK(read_register_burst(device, REG_RANGE_OFFSET_MM, sizeof(backup), backup));
 
     // Misura la distanza senza correzione
     sample_sum_t sum      = {0};
@@ -1314,7 +1364,7 @@ vl53l4cd_err_t vl53l4cd_calibrate_offset(
 
     // In caso di errore ripristina l'offset precedente
     if (status != VL53L4CD_ERR_OK)
-        device->platform->i2c_write(device->context, REG_RANGE_OFFSET_MM, 6, backup);
+        write_register_burst(device, REG_RANGE_OFFSET_MM, sizeof(backup), backup);
 
     return status;
 }
@@ -1334,7 +1384,7 @@ vl53l4cd_err_t vl53l4cd_calibrate_xtalk(
     // Salva i registri dell'xtalk [0x16, 0x1B]
     uint8_t backup[6];
     VL53L4CD_ERROR_CHECK(
-        device->platform->i2c_read(device->context, REG_XTALK_PLANE_OFFSET_KCPS, 6, backup)
+        read_register_burst(device, REG_XTALK_PLANE_OFFSET_KCPS, sizeof(backup), backup)
     );
 
     // Misura il segnale senza correzione
@@ -1367,7 +1417,7 @@ vl53l4cd_err_t vl53l4cd_calibrate_xtalk(
 
     // In caso di errore ripristina l'xtalk precedente
     if (status != VL53L4CD_ERR_OK)
-        device->platform->i2c_write(device->context, REG_XTALK_PLANE_OFFSET_KCPS, 6, backup);
+        write_register_burst(device, REG_XTALK_PLANE_OFFSET_KCPS, sizeof(backup), backup);
 
     return status;
 }

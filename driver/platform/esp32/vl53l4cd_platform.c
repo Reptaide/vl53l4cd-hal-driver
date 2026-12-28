@@ -98,13 +98,16 @@ static vl53l4cd_err_t i2c_write_register(
 )
 {
     // Verifica i parametri
-    if (!context || !data || length == 0U || length > 32U)
+    if (!context || !data || length == 0U || length > VL53L4CD_I2C_MAX_WRITE_LENGTH)
         return VL53L4CD_ERR_INVALID_ARG;
 
     const vl53l4cd_hal_t *hal = (const vl53l4cd_hal_t *)context;
 
-    // Alloca un buffer di 34 byte: 2 byte per il registro (MSB first) + 32 byte per i dati
-    uint8_t buffer[34] = {(uint8_t)(reg >> 8), (uint8_t)(reg & 0xFFU)};
+    // Alloca un buffer con 2 byte per il registro (MSB first), seguiti dai dati
+    uint8_t buffer[2U + VL53L4CD_I2C_MAX_WRITE_LENGTH] = {
+        (uint8_t)(reg >> 8),
+        (uint8_t)(reg & 0xFFU)
+    };
     memcpy(&buffer[2], data, length);
 
     const esp_err_t status =
