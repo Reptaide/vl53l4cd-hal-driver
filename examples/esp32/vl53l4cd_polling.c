@@ -14,33 +14,28 @@
 #include "vl53l4cd_core.h"
 #include "vl53l4cd_platform.h"
 
-#define I2C_DEFAULT_ADDRESS 0x29      // Indirizzo I2C di default
-#define I2C_PORT            I2C_NUM_0 // Numero porta I2C
-#define I2C_PIN_SCL         10        // SCL
-#define I2C_PIN_SDA         11        // SDA
-#define I2C_SCL_SPEED_HZ    100000    // 100 kHz
-#define I2C_TIMEOUT         200       // Timeout I2C in ms
-#define XSHUT_PIN           14        // Alimentazione
-#define POLLING_PERIOD_MS   10        // Periodo di polling
+#define I2C_BUS           I2C_NUM_0  // Periferica I2C
+#define I2C_PIN_SDA       GPIO_NUM_2 // SDA
+#define I2C_PIN_SCL       GPIO_NUM_3 // SCL
+#define I2C_SCL_SPEED_HZ  100000     // Velocità del bus I2C, range [100, 400] kHz
+#define I2C_TIMEOUT_MS    200        // Tempo massimo di una transazione I2C
+#define XSHUT_PIN         GPIO_NUM_0 // Alimentazione del dispositivo
+#define LOW_DIST_MM       100        // Soglia di distanza inferiore
+#define HIGH_DIST_MM      500        // Soglia di distanza superiore
+#define POLLING_PERIOD_MS 20         // Intervallo tra due verifiche
 
-// Configurazione della finestra di rilevamento.
-#define DETECTION_LOW_MM  100                    // Soglia inferiore in mm
-#define DETECTION_HIGH_MM 500                    // Soglia superiore in mm
-#define DETECTION_WINDOW  VL53L4CD_WINDOW_INSIDE // Segnala i campioni dentro l'intervallo
-
-// Definisce il tag per il debugging
 static const char *TAG = "main";
 
 /**
  * @brief Inizializza e configura il bus I2C.
  *
- * @param[in] i2c_bus_handle Handle del bus I2C.
+ * @param[out] i2c_bus Handle del bus I2C.
  */
-void i2c_bus_init(i2c_master_bus_handle_t *i2c_bus_handle)
+static void i2c_bus_init(i2c_master_bus_handle_t *i2c_bus)
 {
     // Configura il bus I2C
-    i2c_master_bus_config_t i2c_bus_config = {
-        .i2c_port                     = I2C_PORT,
+    const i2c_master_bus_config_t i2c_bus_config = {
+        .i2c_port                     = I2C_BUS,
         .sda_io_num                   = I2C_PIN_SDA,
         .scl_io_num                   = I2C_PIN_SCL,
         .clk_source                   = I2C_CLK_SRC_DEFAULT,
@@ -49,97 +44,95 @@ void i2c_bus_init(i2c_master_bus_handle_t *i2c_bus_handle)
     };
 
     // Inizializza il bus I2C
-    ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_bus_config, i2c_bus_handle));
+    ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_bus_config, i2c_bus));
 
-    ESP_LOGI(TAG, "I2C bus initialized successfully");
+    ESP_LOGI(TAG, "I2C bus ready");
 }
 
 void app_main(void)
 {
-    // Handler del bus I2C
-    i2c_master_bus_handle_t i2c_bus_handle = NULL;
+    uint8_t is_ready         = 0U;
+    vl53l4cd_result_t result = {0};
 
     // Inizializza il bus I2C
-    i2c_bus_init(&i2c_bus_handle);
+    i2c_master_bus_handle_t i2c_bus = NULL;
+    i2c_bus_init(&i2c_bus);
 
-    // Definisce e inizializza a zero il dispositivo
-    vl53l4cd_t device = {0};
-
-    // Descrizione hardware del dispositivo
+    // Definisce il dispositivo e la sua descrizione hardware
+    vl53l4cd_t device  = {0};
     vl53l4cd_hal_t hal = {0};
 
-    // Inizializza il platform per comunicare con l'hardware
-    vl53l4cd_init_hal(
+    // Inizializza l'interfaccia hardware
+    vl53l4cd_err_t err = vl53l4cd_init_hal(
         &device,
         &hal,
-        i2c_bus_handle,
-        I2C_DEFAULT_ADDRESS,
+        i2c_bus,
+        VL53L4CD_I2C_DEFAULT_ADDRESS,
         I2C_SCL_SPEED_HZ,
-        I2C_TIMEOUT
+        I2C_TIMEOUT_MS
     );
+    ESP_LOGI(TAG, "Init HAL: %d (expected: 0)", err);
 
-    // Configura il pin di alimentazione
-    vl53l4cd_hal_setup_xshut(&device, XSHUT_PIN);
+    // Configura il pin di alimentazione e accende il dispositivo
+    err = vl53l4cd_hal_setup_xshut(&device, XSHUT_PIN);
+    ESP_LOGI(TAG, "Setup XSHUT: %d (expected: 0)", err);
 
-    // Accende il dispositivo
-    vl53l4cd_power_on(&device);
+    err = vl53l4cd_power_on(&device);
+    ESP_LOGI(TAG, "Power on: %d (expected: 0)", err);
 
-    // Inizializza il core del dispositivo
-    vl53l4cd_init_core(&device);
+    // Inizializza il core con la configurazione predefinita
+    err = vl53l4cd_init_core(&device);
+    ESP_LOGI(TAG, "Init core: %d (expected: 0)", err);
 
-    // Ottiene l'ID del dispositivo
-    uint16_t sensor_id = 0;
-    vl53l4cd_get_device_id(&device, &sensor_id);
-    ESP_LOGI(TAG, "Device ID: 0x%04X", sensor_id);
+    // Ferma l'esempio se il dispositivo non risponde
+    if (err != VL53L4CD_ERR_OK)
+    {
+        ESP_LOGE(TAG, "Sensor not found: check power and wiring, then reset");
+        return;
+    }
 
-    // Configura la modalità di rilevamento specificata dalla window
-    vl53l4cd_set_detection_thresholds(
+    // Imposta una misura di 50 ms ogni 200 ms
+    err = vl53l4cd_set_range_timing(&device, 50, 200);
+    ESP_LOGI(TAG, "Set range timing: %d (expected: 0)", err);
+
+    // Segnala solo i campioni tra le due soglie
+    err = vl53l4cd_set_detection_thresholds(
         &device,
-        DETECTION_LOW_MM,
-        DETECTION_HIGH_MM,
-        DETECTION_WINDOW
+        LOW_DIST_MM,
+        HIGH_DIST_MM,
+        VL53L4CD_WINDOW_INSIDE
     );
+    ESP_LOGI(TAG, "Set thresholds: %d (expected: 0)", err);
 
-    ESP_LOGI(
-        TAG,
-        "Detection range: [%u, %u] mm | Mode: %u",
-        DETECTION_LOW_MM,
-        DETECTION_HIGH_MM,
-        DETECTION_WINDOW
-    );
-
-    // Avvia le misurazioni
-    vl53l4cd_start_ranging(&device);
-
-    uint8_t data_ready = 0;
-    vl53l4cd_result_t result;
+    // Avvia le misure
+    err = vl53l4cd_start_ranging(&device);
+    ESP_LOGI(TAG, "Start ranging: %d (expected: 0)", err);
+    ESP_LOGI(TAG, "Place a target between %d and %d mm", LOW_DIST_MM, HIGH_DIST_MM);
 
     for (;;)
     {
-        // Verifica quando sono pronti nuovi dati
-        vl53l4cd_check_for_data_ready(&device, &data_ready);
+        vTaskDelay(pdMS_TO_TICKS(POLLING_PERIOD_MS));
 
-        // Continua se i dati non sono pronti
-        if (!data_ready)
+        // Verifica se un campione è pronto
+        err = vl53l4cd_check_for_data_ready(&device, &is_ready);
+
+        if (err != VL53L4CD_ERR_OK)
+            ESP_LOGE(TAG, "Check data ready failed: %d", err);
+
+        if (err != VL53L4CD_ERR_OK || !is_ready)
             continue;
 
-        vl53l4cd_err_t status = vl53l4cd_get_result(&device, &result);
+        // Ottiene i dati della misura
+        err = vl53l4cd_get_result(&device, &result);
 
-        if (status == VL53L4CD_ERR_OK && result.range_status == 0)
-            ESP_LOGI(
-                TAG,
-                "[0x%02X] Distance: %6u mm | Signal: %6u",
-                I2C_DEFAULT_ADDRESS,
-                result.distance_mm,
-                result.signal_per_spad_kcps
-            );
+        if (err != VL53L4CD_ERR_OK)
+            ESP_LOGE(TAG, "Read result failed: %d", err);
+        else if (result.range_status == VL53L4CD_RANGE_VALID)
+            ESP_LOGI(TAG, "Distance: %u mm", result.distance_mm);
         else
-            ESP_LOGD(TAG, "[0x%02X] Status: %u", I2C_DEFAULT_ADDRESS, result.range_status);
+            ESP_LOGW(TAG, "Invalid measurement, status: %d", result.range_status);
 
-        // Elimina l'interrupt pendente per riarmare il flag data-ready
+        // Cancella l'interrupt per ricevere il campione successivo
         vl53l4cd_clear_interrupt(&device);
-
-        // Delay temporale in millisecondi
-        vTaskDelay(pdMS_TO_TICKS(POLLING_PERIOD_MS));
     }
 }
