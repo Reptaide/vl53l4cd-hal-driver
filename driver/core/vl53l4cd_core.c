@@ -209,7 +209,7 @@ static vl53l4cd_err_t read_register_8(vl53l4cd_t *device, const uint16_t reg, ui
     if (!device || !data)
         return VL53L4CD_ERR_INVALID_ARG;
 
-    VL53L4CD_ERROR_CHECK(device->platform->i2c_read(device, reg, 1, data));
+    VL53L4CD_ERROR_CHECK(device->platform->i2c_read(device->context, reg, 1, data));
 
     return VL53L4CD_ERR_OK;
 }
@@ -231,7 +231,7 @@ static vl53l4cd_err_t write_register_8(vl53l4cd_t *device, const uint16_t reg, u
     if (!device)
         return VL53L4CD_ERR_INVALID_ARG;
 
-    VL53L4CD_ERROR_CHECK(device->platform->i2c_write(device, reg, 1, &data));
+    VL53L4CD_ERROR_CHECK(device->platform->i2c_write(device->context, reg, 1, &data));
 
     return VL53L4CD_ERR_OK;
 }
@@ -254,7 +254,7 @@ static vl53l4cd_err_t read_register_16(vl53l4cd_t *device, const uint16_t reg, u
         return VL53L4CD_ERR_INVALID_ARG;
 
     uint8_t buffer[2];
-    VL53L4CD_ERROR_CHECK(device->platform->i2c_read(device, reg, 2, buffer));
+    VL53L4CD_ERROR_CHECK(device->platform->i2c_read(device->context, reg, 2, buffer));
 
     // Combina i byte per ricostruire il dato (big-endian: MSB first)
     *data = ((uint16_t)buffer[0] << 8) | ((uint16_t)buffer[1]);
@@ -284,7 +284,7 @@ static vl53l4cd_err_t write_register_16(vl53l4cd_t *device, const uint16_t reg, 
     buffer[0] = (uint8_t)(data >> 8);   // MSB
     buffer[1] = (uint8_t)(data & 0xFF); // LSB
 
-    VL53L4CD_ERROR_CHECK(device->platform->i2c_write(device, reg, 2, buffer));
+    VL53L4CD_ERROR_CHECK(device->platform->i2c_write(device->context, reg, 2, buffer));
 
     return VL53L4CD_ERR_OK;
 }
@@ -307,7 +307,7 @@ static vl53l4cd_err_t read_register_32(vl53l4cd_t *device, const uint16_t reg, u
         return VL53L4CD_ERR_INVALID_ARG;
 
     uint8_t buffer[4];
-    VL53L4CD_ERROR_CHECK(device->platform->i2c_read(device, reg, 4, buffer));
+    VL53L4CD_ERROR_CHECK(device->platform->i2c_read(device->context, reg, 4, buffer));
 
     // Combina i byte per ricostruire il dato (big-endian: MSB first)
     *data = ((uint32_t)buffer[0] << 24) | ((uint32_t)buffer[1] << 16) | ((uint32_t)buffer[2] << 8) |
@@ -340,7 +340,7 @@ static vl53l4cd_err_t write_register_32(vl53l4cd_t *device, const uint16_t reg, 
     buffer[2] = (uint8_t)(data >> 8);
     buffer[3] = (uint8_t)(data & 0xFF);
 
-    VL53L4CD_ERROR_CHECK(device->platform->i2c_write(device, reg, 4, buffer));
+    VL53L4CD_ERROR_CHECK(device->platform->i2c_write(device->context, reg, 4, buffer));
 
     return VL53L4CD_ERR_OK;
 }
@@ -630,7 +630,7 @@ vl53l4cd_err_t vl53l4cd_power_on(vl53l4cd_t *device)
         return VL53L4CD_ERR_INVALID_ARG;
 
     // Imposta il pin xshut su HIGH (abilita l'alimentazione)
-    VL53L4CD_ERROR_CHECK(device->platform->xshut_set_level(device->xshut_pin, 1));
+    VL53L4CD_ERROR_CHECK(device->platform->xshut_set_level(device->context, 1));
 
     device->platform->delay_ms(10);
 
@@ -645,7 +645,7 @@ vl53l4cd_err_t vl53l4cd_power_off(vl53l4cd_t *device)
         return VL53L4CD_ERR_INVALID_ARG;
 
     // Imposta il pin xshut su LOW (disabilita l'alimentazione)
-    VL53L4CD_ERROR_CHECK(device->platform->xshut_set_level(device->xshut_pin, 0));
+    VL53L4CD_ERROR_CHECK(device->platform->xshut_set_level(device->context, 0));
 
     device->platform->delay_ms(10);
 
@@ -699,8 +699,10 @@ vl53l4cd_err_t vl53l4cd_get_device_id(vl53l4cd_t *device, uint16_t *value)
 vl53l4cd_err_t vl53l4cd_set_i2c_address(vl53l4cd_t *device, const uint8_t address)
 {
     // Verifica i parametri
-    if (!device || !device->platform || !device->platform->update_address || address < 0x0B ||
-        address > 0x77)
+    if (!device || !device->platform || !device->platform->update_address)
+        return VL53L4CD_ERR_INVALID_ARG;
+
+    if (address < VL53L4CD_I2C_MIN_ADDRESS || address > VL53L4CD_I2C_MAX_ADDRESS)
         return VL53L4CD_ERR_INVALID_ARG;
 
     // Attende il corretto avvio del sensore
@@ -710,7 +712,7 @@ vl53l4cd_err_t vl53l4cd_set_i2c_address(vl53l4cd_t *device, const uint8_t addres
     VL53L4CD_ERROR_CHECK(write_register_8(device, REG_I2C_SLAVE_DEVICE_ADDRESS, address));
 
     // Chiama la funzione per aggiornare gli handle I2C
-    VL53L4CD_ERROR_CHECK(device->platform->update_address(device, address));
+    VL53L4CD_ERROR_CHECK(device->platform->update_address(device->context, address));
 
     return VL53L4CD_ERR_OK;
 }
@@ -798,7 +800,9 @@ vl53l4cd_err_t vl53l4cd_get_result(vl53l4cd_t *device, vl53l4cd_result_t *result
     // 0x97 : Registro DISTANCE (LSB) buffer[14]
 
     uint8_t buffer[15];
-    VL53L4CD_ERROR_CHECK(device->platform->i2c_read(device, REG_RESULT_RANGE_STATUS, 15, buffer));
+    VL53L4CD_ERROR_CHECK(
+        device->platform->i2c_read(device->context, REG_RESULT_RANGE_STATUS, 15, buffer)
+    );
 
     // Anche se il campo "number_of_spad" è a 16 bit, questo viene poi
     // diviso per 256, il che equivale a uno shift a destra di 8 bit.
@@ -1232,8 +1236,9 @@ vl53l4cd_err_t vl53l4cd_set_isr_handler(
     if (!device || !handler)
         return VL53L4CD_ERR_INVALID_ARG;
 
+    // Imposta prima il contesto: la ISR potrebbe essere già attiva
+    device->isr_context = context;
     device->isr_handler = handler;
-    device->context     = context;
 
     return VL53L4CD_ERR_OK;
 }
@@ -1253,7 +1258,7 @@ vl53l4cd_err_t vl53l4cd_calibrate_offset(
     // Salva i registri dell'offset [0x1E, 0x23]
     uint8_t backup[6];
     VL53L4CD_ERROR_CHECK(
-        device->platform->i2c_read(device, REG_RANGE_OFFSET_MM, sizeof(backup), backup)
+        device->platform->i2c_read(device->context, REG_RANGE_OFFSET_MM, 6, backup)
     );
 
     // Misura la distanza senza correzione
@@ -1281,7 +1286,7 @@ vl53l4cd_err_t vl53l4cd_calibrate_offset(
 
     // In caso di errore ripristina l'offset precedente
     if (status != VL53L4CD_ERR_OK)
-        device->platform->i2c_write(device, REG_RANGE_OFFSET_MM, sizeof(backup), backup);
+        device->platform->i2c_write(device->context, REG_RANGE_OFFSET_MM, 6, backup);
 
     return status;
 }
@@ -1301,7 +1306,7 @@ vl53l4cd_err_t vl53l4cd_calibrate_xtalk(
     // Salva i registri dell'xtalk [0x16, 0x1B]
     uint8_t backup[6];
     VL53L4CD_ERROR_CHECK(
-        device->platform->i2c_read(device, REG_XTALK_PLANE_OFFSET_KCPS, sizeof(backup), backup)
+        device->platform->i2c_read(device->context, REG_XTALK_PLANE_OFFSET_KCPS, 6, backup)
     );
 
     // Misura il segnale senza correzione
@@ -1334,7 +1339,7 @@ vl53l4cd_err_t vl53l4cd_calibrate_xtalk(
 
     // In caso di errore ripristina l'xtalk precedente
     if (status != VL53L4CD_ERR_OK)
-        device->platform->i2c_write(device, REG_XTALK_PLANE_OFFSET_KCPS, sizeof(backup), backup);
+        device->platform->i2c_write(device->context, REG_XTALK_PLANE_OFFSET_KCPS, 6, backup);
 
     return status;
 }

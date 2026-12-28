@@ -34,13 +34,16 @@ static QueueHandle_t vl53l4cd_sensor_queue = NULL;
 static const uint8_t I2C_ADDRESSES[VL53L4CD_NUM_SENSOR] = {0x2A, 0x2B};
 
 // Definisce i pin di alimentazione dei dispositivi
-static const uint8_t XSHUT_PINS[VL53L4CD_NUM_SENSOR] = {14, 12};
+static const gpio_num_t XSHUT_PINS[VL53L4CD_NUM_SENSOR] = {14, 12};
 
 // Definisce i pin di interrupt dei dispositivi
-static const uint8_t INT_PINS[VL53L4CD_NUM_SENSOR] = {13, 25};
+static const gpio_num_t INT_PINS[VL53L4CD_NUM_SENSOR] = {13, 25};
 
 // Array dei dispositivi
 static vl53l4cd_t devices[VL53L4CD_NUM_SENSOR];
+
+// Descrizione hardware dei dispositivi
+static vl53l4cd_hal_t hals[VL53L4CD_NUM_SENSOR];
 
 /**
  * @brief Inizializza e configura il bus I2C.
@@ -143,6 +146,7 @@ void vl53l4cd_init_multiple(i2c_master_bus_handle_t i2c_bus_handle)
         // Inizializza il platform per comunicare con l'hardware
         vl53l4cd_init_hal(
             &devices[i],
+            &hals[i],
             i2c_bus_handle,
             I2C_DEFAULT_ADDRESS,
             I2C_SCL_SPEED_HZ,
@@ -203,7 +207,7 @@ void vl53l4cd_init_multiple(i2c_master_bus_handle_t i2c_bus_handle)
             TAG,
             "Device %u: started at 0x%02X (INT_PIN %u)",
             i,
-            devices[i].i2c_address,
+            I2C_ADDRESSES[i],
             INT_PINS[i]
         );
     }

@@ -59,8 +59,18 @@ void app_main(void)
     // Definisce e inizializza a zero il dispositivo
     vl53l4cd_t device = {0};
 
+    // Descrizione hardware del dispositivo
+    vl53l4cd_hal_t hal = {0};
+
     // Inizializza il platform per comunicare con l'hardware
-    vl53l4cd_init_hal(&device, i2c_bus_handle, I2C_DEFAULT_ADDRESS, I2C_SCL_SPEED_HZ, I2C_TIMEOUT);
+    vl53l4cd_init_hal(
+        &device,
+        &hal,
+        i2c_bus_handle,
+        I2C_DEFAULT_ADDRESS,
+        I2C_SCL_SPEED_HZ,
+        I2C_TIMEOUT
+    );
 
     // Configura il pin di alimentazione
     vl53l4cd_hal_setup_xshut(&device, XSHUT_PIN);
@@ -156,7 +166,7 @@ void app_main(void)
     vl53l4cd_stop_ranging(&device);
 
     // Rimuove il dispositivo VL53L4CD dal bus I2C
-    ESP_ERROR_CHECK(i2c_master_bus_rm_device(device.i2c_device_handle));
+    ESP_ERROR_CHECK(i2c_master_bus_rm_device(hal.i2c_device));
     ESP_LOGI(TAG, "VL53L4CD device removed successfully");
 
     // Libera il bus I2C

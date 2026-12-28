@@ -65,8 +65,18 @@ void app_main(void)
     // Definisce e inizializza a zero il dispositivo
     vl53l4cd_t device = {0};
 
+    // Descrizione hardware del dispositivo
+    vl53l4cd_hal_t hal = {0};
+
     // Inizializza il platform per comunicare con l'hardware
-    vl53l4cd_init_hal(&device, i2c_bus_handle, I2C_DEFAULT_ADDRESS, I2C_SCL_SPEED_HZ, I2C_TIMEOUT);
+    vl53l4cd_init_hal(
+        &device,
+        &hal,
+        i2c_bus_handle,
+        I2C_DEFAULT_ADDRESS,
+        I2C_SCL_SPEED_HZ,
+        I2C_TIMEOUT
+    );
 
     // Configura il pin di alimentazione
     vl53l4cd_hal_setup_xshut(&device, XSHUT_PIN);
@@ -119,12 +129,12 @@ void app_main(void)
             ESP_LOGI(
                 TAG,
                 "[0x%02X] Distance: %6u mm | Signal: %6u",
-                device.i2c_address,
+                I2C_DEFAULT_ADDRESS,
                 result.distance_mm,
                 result.signal_per_spad_kcps
             );
         else
-            ESP_LOGD(TAG, "[0x%02X] Status: %u", device.i2c_address, result.range_status);
+            ESP_LOGD(TAG, "[0x%02X] Status: %u", I2C_DEFAULT_ADDRESS, result.range_status);
 
         // Elimina l'interrupt pendente per riarmare il flag data-ready
         vl53l4cd_clear_interrupt(&device);

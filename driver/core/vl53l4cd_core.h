@@ -16,6 +16,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define VL53L4CD_I2C_MIN_ADDRESS   0x08U   // Primo indirizzo I2C non riservato
+#define VL53L4CD_I2C_MAX_ADDRESS   0x77U   // Ultimo indirizzo I2C non riservato
+#define VL53L4CD_I2C_MAX_SCL_SPEED 400000U // Velocità massima del bus I2C in Hz
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -52,54 +56,53 @@ extern "C" {
     } vl53l4cd_log_t;
 
     /**
-     * @brief Il seguente codice definisce un modello (template) di firma per le seguenti funzioni.
-     * L'implementazione di queste funzioni spetta allo sviluppatore in base al tipo di platform.
+     * @brief Definisce le firme delle funzioni che ogni platform deve implementare.
      */
     typedef vl53l4cd_err_t (*vl53l4cd_read_register_t)(
-        void *handle,
+        void *context,
         const uint16_t reg,
         const size_t length,
         uint8_t *data
     );
+
     typedef vl53l4cd_err_t (*vl53l4cd_write_register_t)(
-        void *handle,
+        void *context,
         const uint16_t reg,
         const size_t length,
         const uint8_t *data
     );
-    typedef vl53l4cd_err_t (*vl53l4cd_update_address_t)(void *handle, const uint8_t address);
-    typedef vl53l4cd_err_t (*vl53l4cd_gpio_set_level_t)(const uint8_t pin, const uint8_t level);
-    typedef void (*vl53l4cd_time_delay_t)(const uint32_t ms);
+
+    typedef vl53l4cd_err_t (*vl53l4cd_update_address_t)(void *context, const uint8_t address);
+
+    typedef vl53l4cd_err_t (*vl53l4cd_xshut_set_level_t)(void *context, const uint8_t level);
+
+    typedef void (*vl53l4cd_delay_ms_t)(const uint32_t ms);
+
+    /**
+     * @brief Definisce la firma della funzione chiamata all'arrivo di un interrupt.
+     */
     typedef void (*vl53l4cd_isr_handler_t)(vl53l4cd_t *device, void *context);
 
     /**
-     * @brief La struttura contiene le funzioni per comunicare con l'hardware.
-     * Suddividendo la comunicazione hardware dai dati specifici per ogni sensore,
-     * è possibile risparmiare memoria RAM nel caso in cui si debbano utilizzare
-     * più di un sensore.
+     * @brief Definisce le funzioni della platform usate dal core per comunicare con l'hardware.
      */
     typedef struct {
         vl53l4cd_read_register_t i2c_read;
         vl53l4cd_write_register_t i2c_write;
         vl53l4cd_update_address_t update_address;
-        vl53l4cd_gpio_set_level_t xshut_set_level;
-        vl53l4cd_time_delay_t delay_ms;
+        vl53l4cd_xshut_set_level_t xshut_set_level;
+        vl53l4cd_delay_ms_t delay_ms;
     } vl53l4cd_platform_t;
 
     /**
-     * @brief La struttura contiene i dati relativi ad ogni sensore.
+     * @brief Definisce la struttura del dispositivo. Il core non conosce l'hardware: ogni platform
+     * lo definisce nella propria struttura, a cui punta context.
      */
     struct vl53l4cd_t {
-        void *i2c_bus_handle;                // Handler del bus I2C
-        void *i2c_device_handle;             // Handler dispositivo I2C
-        uint8_t i2c_address;                 // Indirizzo I2C del dispositivo
-        uint32_t i2c_scl_speed;              // Velocità clock I2C
-        uint16_t i2c_timeout;                // Timeout I2C del dispositivo
-        int8_t xshut_pin;                    // Pin per l'alimentazione
-        int8_t int_pin;                      // Pin di interrupt
-        void *context;                       // Puntatore generico a servizio dell'applicazione
-        vl53l4cd_isr_handler_t isr_handler;  // Funzione chiamata all'arrivo di un interrupt
+        void *context;                       // Puntatore ai dati della platform
         const vl53l4cd_platform_t *platform; // Puntatore alla struttura platform
+        vl53l4cd_isr_handler_t isr_handler;  // Funzione chiamata all'arrivo di un interrupt
+        void *isr_context;                   // Contesto passato a isr_handler
     };
 
     /**
@@ -177,7 +180,7 @@ extern "C" {
      * utilizzare più di un sensore sullo stesso bus I2C.
      *
      * @param[in] device                Dispositivo VL53L4CD.
-     * @param[in] address               Indirizzo I2C del dispositivo.
+     * @param[in] address               Nuovo indirizzo I2C [0x08, 0x77].
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
