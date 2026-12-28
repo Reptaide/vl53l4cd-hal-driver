@@ -558,14 +558,26 @@ static vl53l4cd_err_t measure_samples(
     if (!device || !sum)
         return VL53L4CD_ERR_INVALID_ARG;
 
+    // Salva la condizione di segnalazione da ripristinare
+    uint8_t interrupt = 0;
+    VL53L4CD_ERROR_CHECK(read_register_8(device, REG_SYSTEM_INTERRUPT, &interrupt));
+
     // Sospende la callback: i campioni non vanno segnalati all'applicazione
     const vl53l4cd_isr_handler_t isr_handler = device->isr_handler;
     device->isr_handler                      = NULL;
 
-    const vl53l4cd_err_t status      = collect_samples(device, nb_samples, sum);
+    // Con le soglie attive alcuni campioni non arriverebbero
+    vl53l4cd_err_t status = write_register_8(device, REG_SYSTEM_INTERRUPT, VL53L4CD_WINDOW_NONE);
+
+    if (status == VL53L4CD_ERR_OK)
+        status = collect_samples(device, nb_samples, sum);
+
     const vl53l4cd_err_t stop_status = vl53l4cd_stop_ranging(device);
 
     device->isr_handler = isr_handler;
+
+    // Ripristina la condizione anche in caso di errore
+    VL53L4CD_ERROR_CHECK(write_register_8(device, REG_SYSTEM_INTERRUPT, interrupt));
 
     return (status != VL53L4CD_ERR_OK) ? status : stop_status;
 }
@@ -716,7 +728,7 @@ vl53l4cd_err_t vl53l4cd_start_ranging(vl53l4cd_t *device)
     VL53L4CD_ERROR_CHECK(read_register_8(device, REG_SYSTEM_INTERRUPT, &interrupt));
 
     // Con le soglie attive il sensore segnala solo i campioni che soddisfano la condizione
-    const bool wait_first_sample = interrupt & 0x20;
+    const bool wait_first_sample = interrupt & VL53L4CD_WINDOW_NONE;
 
     // Sospende la callback: i campioni scartati non vanno segnalati all'applicazione
     const vl53l4cd_isr_handler_t isr_handler = device->isr_handler;
@@ -1037,7 +1049,7 @@ vl53l4cd_err_t vl53l4cd_get_detection_thresholds(
     vl53l4cd_t *device,
     uint16_t *low_dist_mm,
     uint16_t *high_dist_mm,
-    uint8_t *window
+    vl53l4cd_window_t *window
 )
 {
     // Verifica i parametri
@@ -1057,7 +1069,11 @@ vl53l4cd_err_t vl53l4cd_get_detection_thresholds(
 
     VL53L4CD_ERROR_CHECK(read_register_8(device, REG_SYSTEM_INTERRUPT, &temp_8));
 
-    *window = temp_8 & 0x07;
+    // Bit 5 attivo: segnala ogni campione. Altrimenti la condizione è nei bit [1:0]
+    if (temp_8 & VL53L4CD_WINDOW_NONE)
+        *window = VL53L4CD_WINDOW_NONE;
+    else
+        *window = (vl53l4cd_window_t)(temp_8 & 0x03);
 
     return VL53L4CD_ERR_OK;
 }
@@ -1066,18 +1082,19 @@ vl53l4cd_err_t vl53l4cd_set_detection_thresholds(
     vl53l4cd_t *device,
     const uint16_t low_dist_mm,
     const uint16_t high_dist_mm,
-    const uint8_t window
+    const vl53l4cd_window_t window
 )
 {
     // Verifica i parametri
-    if (!device || high_dist_mm > 1200 || low_dist_mm > high_dist_mm || window > 3)
+    if (!device || low_dist_mm > high_dist_mm ||
+        (window > VL53L4CD_WINDOW_INSIDE && window != VL53L4CD_WINDOW_NONE))
         return VL53L4CD_ERR_INVALID_ARG;
 
     VL53L4CD_ERROR_CHECK(write_register_16(device, REG_THRESH_LOW, low_dist_mm));
 
     VL53L4CD_ERROR_CHECK(write_register_16(device, REG_THRESH_HIGH, high_dist_mm));
 
-    VL53L4CD_ERROR_CHECK(write_register_8(device, REG_SYSTEM_INTERRUPT, window));
+    VL53L4CD_ERROR_CHECK(write_register_8(device, REG_SYSTEM_INTERRUPT, (uint8_t)window));
 
     return VL53L4CD_ERR_OK;
 }
@@ -1343,7 +1360,7 @@ vl53l4cd_err_t vl53l4cd_start_temperature_update(vl53l4cd_t *device)
         write_register_32(device, REG_INTERMEASUREMENT_MS, VHV_INTER_MEASUREMENT);
 
     if (status == VL53L4CD_ERR_OK)
-        status = write_register_8(device, REG_SYSTEM_INTERRUPT, 0x20);
+        status = write_register_8(device, REG_SYSTEM_INTERRUPT, VL53L4CD_WINDOW_NONE);
 
     if (status == VL53L4CD_ERR_OK)
         status = write_register_8(device, REG_VHV_CONFIG_TIMEOUT_MACROP_LOOP_BOUND, 0x81);

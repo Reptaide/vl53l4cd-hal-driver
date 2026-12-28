@@ -32,6 +32,17 @@ extern "C" {
         VL53L4CD_ERR_TIMEOUT,     // Tempo massimo scaduto
     } vl53l4cd_err_t;
 
+    /**
+     * @brief Definisce quando il dispositivo segnala un campione rispetto alle soglie di distanza.
+     */
+    typedef enum {
+        VL53L4CD_WINDOW_BELOW   = 0x00, // Sotto la soglia inferiore
+        VL53L4CD_WINDOW_ABOVE   = 0x01, // Sopra la soglia superiore
+        VL53L4CD_WINDOW_OUTSIDE = 0x02, // Fuori dall'intervallo
+        VL53L4CD_WINDOW_INSIDE  = 0x03, // Dentro l'intervallo
+        VL53L4CD_WINDOW_NONE    = 0x20, // Ogni campione, soglie disattivate (default)
+    } vl53l4cd_window_t;
+
     typedef enum {
         VL53L4CD_LOG_ERROR = 0,
         VL53L4CD_LOG_WARNING,
@@ -317,14 +328,13 @@ extern "C" {
     vl53l4cd_err_t vl53l4cd_set_xtalk(vl53l4cd_t *device, const uint32_t xtalk_cps);
 
     /**
-     * @brief Ottiene la soglia inferiore e superiore di rilevamento. Possono generare un interrupt
-     * sul PIN 7 (GPIO1) al raggiungimento una condizione.
+     * @brief Ottiene le soglie di distanza e la condizione con cui il dispositivo segnala un
+     * campione.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[out] low_dist_mm          Valore della soglia inferiore in mm.
-     * @param[out] high_dist_mm         Valore della soglia superiore in mm.
-     * @param[out] window               Metodo di interrupt (0=sotto la soglia inferiore;
-     * 1=sopra la soglia superiore; 2=fuori dall'intervallo; 3=dento l'intervallo).
+     * @param[out] low_dist_mm          Soglia inferiore in mm.
+     * @param[out] high_dist_mm         Soglia superiore in mm.
+     * @param[out] window               Condizione di segnalazione.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
@@ -334,18 +344,18 @@ extern "C" {
         vl53l4cd_t *device,
         uint16_t *low_dist_mm,
         uint16_t *high_dist_mm,
-        uint8_t *window
+        vl53l4cd_window_t *window
     );
 
     /**
-     * @brief Imposta la soglia inferiore e superiore di rilevamento. Possono generare un interrupt
-     * sul PIN 7 (GPIO1) al raggiungimento una condizione.
+     * @brief Imposta le soglie di distanza e la condizione con cui il dispositivo segnala un
+     * campione, sia sul pin di interrupt sia nel registro. Con le soglie attive si consiglia un
+     * inter-measurement diverso da zero.
      *
      * @param[in] device                Dispositivo VL53L4CD.
-     * @param[in] low_dist_mm           Valore della soglia inferiore in mm.
-     * @param[in] high_dist_mm          Valore della soglia superiore in mm.
-     * @param[in] window                Metodo di interrupt (0=sotto la soglia inferiore;
-     * 1=sopra la soglia superiore; 2=fuori dall'intervallo; 3=dento l'intervallo).
+     * @param[in] low_dist_mm           Soglia inferiore in mm (<= high_dist_mm).
+     * @param[in] high_dist_mm          Soglia superiore in mm.
+     * @param[in] window                Condizione di segnalazione.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
@@ -355,7 +365,7 @@ extern "C" {
         vl53l4cd_t *device,
         const uint16_t low_dist_mm,
         const uint16_t high_dist_mm,
-        const uint8_t window
+        const vl53l4cd_window_t window
     );
 
     /**

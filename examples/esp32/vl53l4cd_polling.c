@@ -24,9 +24,9 @@
 #define POLLING_PERIOD_MS   10        // Periodo di polling
 
 // Configurazione della finestra di rilevamento.
-#define DETECTION_LOW_MM  100 // Soglia inferiore in mm
-#define DETECTION_HIGH_MM 500 // Soglia superiore in mm
-#define DETECTION_WINDOW  3   // 0: sotto low, 1: sopra high, 2: fuori range, 3; dentro range
+#define DETECTION_LOW_MM  100                    // Soglia inferiore in mm
+#define DETECTION_HIGH_MM 500                    // Soglia superiore in mm
+#define DETECTION_WINDOW  VL53L4CD_WINDOW_INSIDE // Segnala i campioni dentro l'intervallo
 
 // Definisce il tag per il debugging
 static const char *TAG = "main";
