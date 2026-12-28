@@ -103,7 +103,7 @@ void app_main(void)
     );
 
     // Ottiene la polarità del pin di interrupt
-    uint8_t int_polarity = 0;
+    vl53l4cd_int_polarity_t int_polarity = VL53L4CD_INT_ACTIVE_LOW;
     vl53l4cd_get_interrupt_polarity(&device, &int_polarity);
     ESP_LOGI(TAG, "Interrupt polarity: %u (0: active-low, 1: active-high)", int_polarity);
 

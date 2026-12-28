@@ -47,13 +47,33 @@ extern "C" {
         VL53L4CD_WINDOW_NONE    = 0x20, // Ogni campione, soglie disattivate (default)
     } vl53l4cd_window_t;
 
+    /**
+     * @brief Definisce la validità di una misura.
+     */
     typedef enum {
-        VL53L4CD_LOG_ERROR = 0,
-        VL53L4CD_LOG_WARNING,
-        VL53L4CD_LOG_INFO,
-        VL53L4CD_LOG_DEBUG,
-        VL53L4CD_LOG_VERBOSE,
-    } vl53l4cd_log_t;
+        VL53L4CD_RANGE_VALID           = 0,  // Misura valida
+        VL53L4CD_RANGE_SIGMA_HIGH      = 1,  // Sigma sopra la soglia
+        VL53L4CD_RANGE_SIGNAL_LOW      = 2,  // Segnale sotto la soglia
+        VL53L4CD_RANGE_BELOW_MIN       = 3,  // Distanza sotto il minimo rilevabile
+        VL53L4CD_RANGE_PHASE_INVALID   = 4,  // Fase fuori dai limiti
+        VL53L4CD_RANGE_HARDWARE_FAIL   = 5,  // Errore hardware
+        VL53L4CD_RANGE_NOT_CHECKED     = 6,  // Fase valida, ambiguità della distanza non verificata
+        VL53L4CD_RANGE_WRAPPED         = 7,  // Target oltre la distanza massima, fase ambigua
+        VL53L4CD_RANGE_PROCESSING_FAIL = 8,  // Errore di elaborazione
+        VL53L4CD_RANGE_XTALK_FAIL      = 9,  // Errore del segnale di xtalk
+        VL53L4CD_RANGE_INTERRUPT_FAIL  = 10, // Errore di interrupt
+        VL53L4CD_RANGE_MERGED          = 11, // Più target sovrapposti
+        VL53L4CD_RANGE_SIGNAL_TOO_LOW  = 12, // Segnale troppo debole
+        VL53L4CD_RANGE_OTHER           = 255, // Altri errori
+    } vl53l4cd_range_status_t;
+
+    /**
+     * @brief Definisce il livello del pin di interrupt quando un campione è pronto.
+     */
+    typedef enum {
+        VL53L4CD_INT_ACTIVE_LOW  = 0, // Livello basso (default)
+        VL53L4CD_INT_ACTIVE_HIGH = 1, // Livello alto
+    } vl53l4cd_int_polarity_t;
 
     /**
      * @brief Definisce le firme delle funzioni che ogni platform deve implementare.
@@ -106,21 +126,25 @@ extern "C" {
     };
 
     /**
-     * @brief La struttura contiene i risulati delle letture del sensore.
+     * @brief Definisce i dati di una misura.
      */
     typedef struct {
-        uint8_t range_status;           // Stato della misurazione (0 = dati validi)
-        uint8_t number_of_spad;         // Numero degli SPAD attivati (la parte LSB è esclusa)
-        uint16_t distance_mm;           // Distanza misurata in mm
-        uint32_t ambient_rate_kcps;     // Rumore ambientale in kcps
-        uint32_t ambient_per_spad_kcps; // Rumore ambientale in kcps/SPAD
-        uint32_t signal_rate_kcps;      // Segnale del target misurato in kcps
-        uint32_t signal_per_spad_kcps;  // Segnale del target misurato in kcps/SPAD
-        uint16_t sigma_mm;              // Misura stimata della deviazione standard in mm
+        vl53l4cd_range_status_t range_status; // Validità della misura
+        uint8_t number_of_spad;               // Numero di SPAD attivi
+        uint16_t distance_mm;                 // Distanza in mm
+        uint16_t sigma_mm;                    // Deviazione standard stimata in mm
+        uint32_t signal_rate_kcps;            // Segnale del target in kcps
+        uint32_t signal_per_spad_kcps;        // Segnale del target in kcps/SPAD
+        uint32_t ambient_rate_kcps;           // Luce ambientale in kcps
+        uint32_t ambient_per_spad_kcps;       // Luce ambientale in kcps/SPAD
     } vl53l4cd_result_t;
 
     /**
      * @brief Inizializza il core del dispositivo VL53L4CD.
+     *
+     * Carica la configurazione di default: misure continue di 50 ms, interrupt attivo basso e
+     * soglie di distanza disattivate. Va chiamata dopo ogni accensione, prima di iniziare a
+     * misurare.
      *
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
@@ -131,53 +155,59 @@ extern "C" {
     vl53l4cd_err_t vl53l4cd_init_core(vl53l4cd_t *device);
 
     /**
-     * @brief Dà alimentazione al dispositivo tramite il pin power. Dopo questa chiamata è
-     * necessario inizializzare nuovamente il dispositivo nel caso in cui fosse spento
-     * precedentemente.
+     * @brief Accende il dispositivo tramite il pin XSHUT.
+     *
+     * Dopo ogni accensione il dispositivo ha l'indirizzo I2C 0x29 e va inizializzato con
+     * vl53l4cd_init_core.
      *
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
-     * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi o pin non configurato.
      * @retval VL53L4CD_ERR_FAIL        Errore di impostazione del pin di alimentazione.
      */
-    vl53l4cd_err_t vl53l4cd_power_on(vl53l4cd_t *device);
+    vl53l4cd_err_t vl53l4cd_power_on(const vl53l4cd_t *device);
 
     /**
-     * @brief Toglie alimentazione al dispositivo tramite il pin power.
+     * @brief Spegne il dispositivo tramite il pin XSHUT. La configurazione e l'indirizzo I2C si
+     * perdono.
      *
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
-     * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi o pin non configurato.
      * @retval VL53L4CD_ERR_FAIL        Errore di impostazione del pin di alimentazione.
      */
-    vl53l4cd_err_t vl53l4cd_power_off(vl53l4cd_t *device);
+    vl53l4cd_err_t vl53l4cd_power_off(const vl53l4cd_t *device);
 
     /**
-     * @brief Riavvia il dispositivo tramite un power reset. Dopo la chiamata di
-     * questa funzione è necessario inizializzare nuovamente il dispositivo.
+     * @brief Spegne e riaccende il dispositivo tramite il pin XSHUT.
+     *
+     * Dopo ogni accensione il dispositivo ha l'indirizzo I2C 0x29 e va inizializzato con
+     * vl53l4cd_init_core.
      *
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
-     * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
+     * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi o pin non configurato.
      * @retval VL53L4CD_ERR_FAIL        Errore di impostazione del pin di alimentazione.
      */
-    vl53l4cd_err_t vl53l4cd_power_reset(vl53l4cd_t *device);
+    vl53l4cd_err_t vl53l4cd_power_reset(const vl53l4cd_t *device);
 
     /**
-     * @brief Ottiene lo stato di boot del dispositivo.
+     * @brief Ottiene lo stato di avvio del dispositivo.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[out] state                Stato di boot (3: successo, 0: altrimenti).
+     * @param[out] state                Stato di avvio (3: avviato).
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_get_boot_state(vl53l4cd_t *device, uint8_t *state);
+    vl53l4cd_err_t vl53l4cd_get_boot_state(const vl53l4cd_t *device, uint8_t *state);
 
     /**
-     * @brief Imposta un nuovo indirizzo I2C (7 bit) per il dispositivo. In questo modo è possibile
-     * utilizzare più di un sensore sullo stesso bus I2C.
+     * @brief Imposta un nuovo indirizzo I2C, per usare più dispositivi sullo stesso bus.
+     *
+     * Il dispositivo lo perde allo spegnimento. Durante il cambio, gli altri dispositivi con
+     * l'indirizzo 0x29 devono essere spenti.
      *
      * @param[in] device                Dispositivo VL53L4CD.
      * @param[in] address               Nuovo indirizzo I2C [0x08, 0x77].
@@ -186,23 +216,24 @@ extern "C" {
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo di attesa o della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_set_i2c_address(vl53l4cd_t *device, const uint8_t address);
+    vl53l4cd_err_t vl53l4cd_set_i2c_address(const vl53l4cd_t *device, const uint8_t address);
 
     /**
-     * @brief Ottiene l'ID del dispositivo. Per il VL53L4CD è 0xEBAA.
+     * @brief Ottiene l'ID del dispositivo.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[out] value                ID del sensore.
+     * @param[out] value                ID del dispositivo (0xEBAA).
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_get_device_id(vl53l4cd_t *device, uint16_t *value);
+    vl53l4cd_err_t vl53l4cd_get_device_id(const vl53l4cd_t *device, uint16_t *value);
 
     /**
-     * @brief Avvia il processo di misurazione continua della distanza. Attende il primo campione e
-     * lo scarta; se sono attive le soglie di rilevamento non attende.
+     * @brief Avvia le misure.
+     *
+     * Attende il primo campione e lo scarta. Con le soglie di distanza attive non attende.
      *
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
@@ -213,7 +244,7 @@ extern "C" {
     vl53l4cd_err_t vl53l4cd_start_ranging(vl53l4cd_t *device);
 
     /**
-     * @brief Termina il processo di misurazione della distanza.
+     * @brief Ferma le misure. Il dispositivo conclude comunque quella in corso.
      *
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
@@ -221,114 +252,111 @@ extern "C" {
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_stop_ranging(vl53l4cd_t *device);
+    vl53l4cd_err_t vl53l4cd_stop_ranging(const vl53l4cd_t *device);
 
     /**
-     * @brief Ottiene l'intervallo di temporizzazione, il quale è composto da:
-     * - TimingBudget, rappresenta la temporizzazione durante l'attivazione di VCSEL;
-     * - InterMeasurement, rappresenta l'intervallo tra due misurazioni.
-     * Il dispositivo ha diverse modalità di intervallo, consultare il manuale utente.
+     * @brief Ottiene la durata di una misura (timing-budget) e l'intervallo tra l'inizio di due
+     * misure (inter-measurement).
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[out] timing_budget_ms     Valore del timing-budget in ms.
-     * @param[out] inter_measurement_ms Valore del inter-measurement in ms.
+     * @param[out] timing_budget_ms     Durata di una misura in ms.
+     * @param[out] inter_measurement_ms Intervallo tra due misure in ms (0: misure continue).
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_get_range_timing(
-        vl53l4cd_t *device,
+        const vl53l4cd_t *device,
         uint32_t *timing_budget_ms,
         uint32_t *inter_measurement_ms
     );
 
     /**
-     * @brief Imposta l'intervallo di temporizzazione, il quale è composto da:
-     * - TimingBudget, rappresenta la temporizzazione durante l'attivazione di VCSEL;
-     * - InterMeasurement, rappresenta l'intervallo tra due misurazioni.
-     * Il dispositivo ha diverse modalità di intervallo, consultare il manuale utente.
+     * @brief Imposta la durata di una misura (timing-budget) e l'intervallo tra l'inizio di due
+     * misure (inter-measurement).
+     *
+     * Con un intervallo diverso da zero il dispositivo riduce i consumi tra una misura e l'altra.
      *
      * @param[in] device                Dispositivo VL53L4CD.
-     * @param[in] timing_budget_ms      Imposta il timing-budget in ms (10, 200), 50: default.
-     * @param[in] inter_measurement_ms  Imposta l'inter-measurement in ms. Se zero, il periodo di
-     * intervallo è definito dal timing-budget. Altrimenti inter-measurement deve essere > del
-     * timing-budget e al massimo 5000 ms. Dopo che il timing-budget è trascorso, il dispositivo va
-     * in modalità risparmio energetico finché inter-measurement non è trascorso.
+     * @param[in] timing_budget_ms      Durata di una misura in ms [10, 200], 50: default.
+     * @param[in] inter_measurement_ms  Intervallo in ms (timing_budget_ms, 5000], 0: default.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_set_range_timing(
-        vl53l4cd_t *device,
+        const vl53l4cd_t *device,
         const uint32_t timing_budget_ms,
         const uint32_t inter_measurement_ms
     );
 
     /**
-     * @brief Ottiene i dati risultanti dalla misurazione.
+     * @brief Ottiene i dati dell'ultima misura.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[out] result               Struttura contenente i dati della misurazione.
+     * @param[out] result               Dati della misura.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_get_result(vl53l4cd_t *device, vl53l4cd_result_t *result);
+    vl53l4cd_err_t vl53l4cd_get_result(const vl53l4cd_t *device, vl53l4cd_result_t *result);
 
     /**
-     * @brief Ottiene l'offset di correzione della distanza in mm. Indica la differenza in mm tra
-     * la distanza reale e quella misurata.
+     * @brief Ottiene l'offset, cioè la correzione sommata alla distanza misurata.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[out] offset_mm            Valore di offset in mm (-1024, 1023).
+     * @param[out] offset_mm            Offset in mm [-1024, 1023].
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_get_offset(vl53l4cd_t *device, int16_t *offset_mm);
+    vl53l4cd_err_t vl53l4cd_get_offset(const vl53l4cd_t *device, int16_t *offset_mm);
 
     /**
-     * @brief Imposta l'offset di correzione della distanza in mm. Indica la differenza in mm tra
-     * la distanza reale e quella misurata.
+     * @brief Imposta l'offset, cioè la correzione sommata alla distanza misurata.
+     *
+     * Allo spegnimento il dispositivo torna all'offset di fabbrica.
      *
      * @param[in] device                Dispositivo VL53L4CD.
-     * @param[in] offset_mm             Valore di offset in mm (-1024, 1023).
+     * @param[in] offset_mm             Offset in mm [-1024, 1023].
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_set_offset(vl53l4cd_t *device, const int16_t offset_mm);
+    vl53l4cd_err_t vl53l4cd_set_offset(const vl53l4cd_t *device, const int16_t offset_mm);
 
     /**
-     * @brief Ottiene il valore Xtalk in cps. Rappresenta la correzione da applicare al sensore
-     * quando una protezione in vetro è posta sopra il sensore.
+     * @brief Ottiene l'xtalk, cioè la correzione del segnale riflesso da un vetro posto sul
+     * dispositivo.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[out] xtalk_cps            Valore di Xtalk in cps/SPAD.
+     * @param[out] xtalk_cps            Xtalk in cps/SPAD (0: nessuna correzione).
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_get_xtalk(vl53l4cd_t *device, uint32_t *xtalk_cps);
+    vl53l4cd_err_t vl53l4cd_get_xtalk(const vl53l4cd_t *device, uint32_t *xtalk_cps);
 
     /**
-     * @brief Imposta il valore Xtalk in cps. Rappresenta la correzione da applicare al sensore
-     * quando una protezione in vetro è posta sopra il sensore.
+     * @brief Imposta l'xtalk, cioè la correzione del segnale riflesso da un vetro posto sul
+     * dispositivo.
+     *
+     * Il dispositivo lo perde allo spegnimento.
      *
      * @param[in] device                Dispositivo VL53L4CD.
-     * @param[in] xtalk_cps             Valore di Xtalk in cps/SPAD [0, 127998], 0: default.
+     * @param[in] xtalk_cps             Xtalk in cps/SPAD [0, 127998], 0: default.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_set_xtalk(vl53l4cd_t *device, const uint32_t xtalk_cps);
+    vl53l4cd_err_t vl53l4cd_set_xtalk(const vl53l4cd_t *device, const uint32_t xtalk_cps);
 
     /**
      * @brief Ottiene le soglie di distanza e la condizione con cui il dispositivo segnala un
@@ -344,7 +372,7 @@ extern "C" {
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_get_detection_thresholds(
-        vl53l4cd_t *device,
+        const vl53l4cd_t *device,
         uint16_t *low_dist_mm,
         uint16_t *high_dist_mm,
         vl53l4cd_window_t *window
@@ -352,8 +380,10 @@ extern "C" {
 
     /**
      * @brief Imposta le soglie di distanza e la condizione con cui il dispositivo segnala un
-     * campione, sia sul pin di interrupt sia nel registro. Con le soglie attive si consiglia un
-     * inter-measurement diverso da zero.
+     * campione.
+     *
+     * Vale sia per il pin di interrupt sia per vl53l4cd_check_for_data_ready. Con le soglie attive
+     * si consiglia un inter-measurement diverso da zero.
      *
      * @param[in] device                Dispositivo VL53L4CD.
      * @param[in] low_dist_mm           Soglia inferiore in mm (<= high_dist_mm).
@@ -365,103 +395,114 @@ extern "C" {
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_set_detection_thresholds(
-        vl53l4cd_t *device,
+        const vl53l4cd_t *device,
         const uint16_t low_dist_mm,
         const uint16_t high_dist_mm,
         const vl53l4cd_window_t window
     );
 
     /**
-     * @brief Ottiene la soglia del segnale in kcps. Se il target ha un segnale inferiore alla
-     * soglia impostata, il campo status del risultato avrà valore 2.
+     * @brief Ottiene la soglia minima del segnale.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[out] signal_kcps          Valore del segnale in kcps.
+     * @param[out] signal_kcps          Soglia del segnale in kcps.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_get_signal_threshold(vl53l4cd_t *device, uint16_t *signal_kcps);
+    vl53l4cd_err_t vl53l4cd_get_signal_threshold(const vl53l4cd_t *device, uint16_t *signal_kcps);
 
     /**
-     * @brief Imposta la soglia del segnale in kcps. Se il target ha un segnale inferiore alla
-     * soglia impostata, il campo status del risultato avrà valore 2.
+     * @brief Imposta la soglia minima del segnale, con passi di 8 kcps.
+     *
+     * Sotto la soglia la misura ha lo stato VL53L4CD_RANGE_SIGNAL_LOW.
      *
      * @param[in] device                Dispositivo VL53L4CD.
-     * @param[in] signal_kcps           Imposta la soglia del segnale in kcps (0, 16384), 1024:
-     * default.
+     * @param[in] signal_kcps           Soglia del segnale in kcps [0, 16383], 1024: default.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_set_signal_threshold(vl53l4cd_t *device, uint16_t signal_kcps);
+    vl53l4cd_err_t vl53l4cd_set_signal_threshold(
+        const vl53l4cd_t *device,
+        const uint16_t signal_kcps
+    );
 
     /**
-     * @brief Ottiene la soglia sigma in mm. Corrisponde alla deviazione standard dell'impulso
-     * restituito. Se il valore supera la soglia, il campo status del risultato avrà valore 1.
+     * @brief Ottiene la soglia massima di sigma, la deviazione standard stimata della misura.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[out] sigma_mm             Valore della soglia sigma in mm (0, 16383), 15: default.
+     * @param[out] sigma_mm             Soglia di sigma in mm.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_get_sigma_threshold(vl53l4cd_t *device, uint16_t *sigma_mm);
+    vl53l4cd_err_t vl53l4cd_get_sigma_threshold(const vl53l4cd_t *device, uint16_t *sigma_mm);
 
     /**
-     * @brief Imposta la soglia sigma in mm. Corrisponde alla deviazione standard dell'impulso
-     * restituito. Se il valore supera la soglia, il campo status del risultato avrà valore 1.
+     * @brief Imposta la soglia massima di sigma, la deviazione standard stimata della misura.
+     *
+     * Sopra la soglia la misura ha lo stato VL53L4CD_RANGE_SIGMA_HIGH.
      *
      * @param[in] device                Dispositivo VL53L4CD.
-     * @param[in] sigma_mm              Valore della soglia sigma in mm (0, 16383), 15: default.
+     * @param[in] sigma_mm              Soglia di sigma in mm [0, 16383], 40: default.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_set_sigma_threshold(vl53l4cd_t *device, uint16_t sigma_mm);
+    vl53l4cd_err_t vl53l4cd_set_sigma_threshold(const vl53l4cd_t *device, const uint16_t sigma_mm);
 
     /**
-     * @brief Ottiene la polarità del pin di interrupt DRDY.
+     * @brief Ottiene la polarità del pin di interrupt.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[out] polarity             Valore della polarità (0: active-low, 1: active-high).
+     * @param[out] polarity             Polarità del pin.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_get_interrupt_polarity(vl53l4cd_t *device, uint8_t *polarity);
+    vl53l4cd_err_t vl53l4cd_get_interrupt_polarity(
+        const vl53l4cd_t *device,
+        vl53l4cd_int_polarity_t *polarity
+    );
 
     /**
-     * @brief Imposta la polarità del pin di interrupt DRDY.
+     * @brief Imposta la polarità del pin di interrupt.
+     *
+     * VL53L4CD_INT_ACTIVE_HIGH richiede un inter-measurement diverso da zero: con le misure
+     * continue il dispositivo si ferma dopo il primo campione.
      *
      * @param[in] device                Dispositivo VL53L4CD.
-     * @param[in] polarity              Imposta la polarità (0: active-low, 1: active-high).
+     * @param[in] polarity              Polarità del pin.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_set_interrupt_polarity(vl53l4cd_t *device, const uint8_t polarity);
+    vl53l4cd_err_t vl53l4cd_set_interrupt_polarity(
+        const vl53l4cd_t *device,
+        const vl53l4cd_int_polarity_t polarity
+    );
 
     /**
-     * @brief Verifica la disponibilità di nuove misurazioni interrogando il registro.
+     * @brief Verifica se un campione è pronto.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
-     * @param[out] value                Flag dati pronti (1: pronti, 0: altrimenti).
+     * @param[out] value                Stato del campione (0: non pronto, 1: pronto).
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_check_for_data_ready(vl53l4cd_t *device, uint8_t *value);
+    vl53l4cd_err_t vl53l4cd_check_for_data_ready(const vl53l4cd_t *device, uint8_t *value);
 
     /**
-     * @brief Elimina l'interrupt pendente.
+     * @brief Cancella l'interrupt in attesa. Va chiamata dopo aver letto ogni campione.
      *
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
@@ -469,28 +510,29 @@ extern "C" {
      * @retval VL53L4CD_ERR_FAIL        Errore di comunicazione I2C.
      * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo della transazione I2C scaduto.
      */
-    vl53l4cd_err_t vl53l4cd_clear_interrupt(vl53l4cd_t *device);
+    vl53l4cd_err_t vl53l4cd_clear_interrupt(const vl53l4cd_t *device);
 
     /**
-     * @brief Configura la funzione chiamata al verificarsi di un interrupt hardware.
+     * @brief Imposta la funzione chiamata all'arrivo di un interrupt.
      *
      * @param[in] device                Dispositivo VL53L4CD.
-     * @param[in] handler               Funzione invocata dalla ISR.
-     * @param[in] context               Contesto passato alla callback ISR. NULL se inutilizzato.
+     * @param[in] handler               Funzione chiamata dalla ISR.
+     * @param[in] context               Contesto passato a handler, NULL se inutilizzato.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      */
     vl53l4cd_err_t vl53l4cd_set_isr_handler(
         vl53l4cd_t *device,
-        vl53l4cd_isr_handler_t handler,
+        const vl53l4cd_isr_handler_t handler,
         void *context
     );
 
     /**
-     * @brief Calibra l'offset, cioè la differenza in mm tra la distanza reale e quella misurata, e
-     * lo imposta nel dispositivo. Si consiglia un target grigio con riflettanza del 17%, a 100 mm e
-     * al buio. Va eseguita prima della calibrazione dell'xtalk, con il dispositivo fermo. In caso
-     * di errore resta impostato l'offset precedente.
+     * @brief Misura l'offset con un target a distanza nota e lo imposta nel dispositivo.
+     *
+     * Va eseguita con il dispositivo fermo e prima della calibrazione dell'xtalk. Si consiglia un
+     * target grigio (riflettanza del 17%) a 100 mm, al buio. In caso di errore resta impostato
+     * l'offset precedente. Il valore ottenuto va reimpostato dopo ogni accensione.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
      * @param[in]  target_dist_mm       Distanza reale del target in mm [50, 1000].
@@ -503,16 +545,18 @@ extern "C" {
      */
     vl53l4cd_err_t vl53l4cd_calibrate_offset(
         vl53l4cd_t *device,
-        const int16_t target_dist_mm,
+        const uint16_t target_dist_mm,
         const uint8_t nb_samples,
         int16_t *measured_offset_mm
     );
 
     /**
-     * @brief Calibra l'xtalk, cioè il segnale riflesso da un vetro posto sopra il dispositivo, e lo
-     * imposta nel dispositivo. Si consiglia un target grigio con riflettanza del 17%, alla distanza
-     * massima misurata ancora correttamente. Va eseguita dopo la calibrazione dell'offset, con il
-     * dispositivo fermo. In caso di errore resta impostato l'xtalk precedente.
+     * @brief Misura l'xtalk con un target a distanza nota e lo imposta nel dispositivo.
+     *
+     * Va eseguita con il dispositivo fermo e dopo la calibrazione dell'offset. Si consiglia un
+     * target grigio (riflettanza del 17%), alla distanza massima misurata ancora correttamente. In
+     * caso di errore resta impostato l'xtalk precedente. Il valore ottenuto va reimpostato dopo
+     * ogni accensione.
      *
      * @param[in]  device               Dispositivo VL53L4CD.
      * @param[in]  target_dist_mm       Distanza reale del target in mm [50, 5000].
@@ -525,15 +569,15 @@ extern "C" {
      */
     vl53l4cd_err_t vl53l4cd_calibrate_xtalk(
         vl53l4cd_t *device,
-        const int16_t target_dist_mm,
+        const uint16_t target_dist_mm,
         const uint8_t nb_samples,
         uint32_t *measured_xtalk_cps
     );
 
     /**
-     * @brief Esegue una calibrazione del dispositivo. Va fatta quando la temperatura cambia di
-     * almeno 8 gradi Celsisus. Per chiamare questa funzione il dispositivo non deve eseguire alcuna
-     * misurazione.
+     * @brief Adatta il dispositivo alla temperatura attuale.
+     *
+     * Va eseguita con il dispositivo fermo, quando la temperatura è cambiata di oltre 8 °C.
      *
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
