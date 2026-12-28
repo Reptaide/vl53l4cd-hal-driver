@@ -671,13 +671,18 @@ vl53l4cd_err_t vl53l4cd_power_off(const vl53l4cd_t *device)
 {
     // Verifica i parametri
     if (!device || !device->platform || !device->platform->xshut_set_level ||
-        !device->platform->delay_ms)
+        !device->platform->update_address || !device->platform->delay_ms)
         return VL53L4CD_ERR_INVALID_ARG;
 
     // Imposta il pin xshut su LOW (disabilita l'alimentazione)
     VL53L4CD_ERROR_CHECK(device->platform->xshut_set_level(device->context, 0));
 
     device->platform->delay_ms(10);
+
+    // Da spento il dispositivo perde l'indirizzo I2C impostato
+    VL53L4CD_ERROR_CHECK(
+        device->platform->update_address(device->context, VL53L4CD_I2C_DEFAULT_ADDRESS)
+    );
 
     return VL53L4CD_ERR_OK;
 }
@@ -686,7 +691,7 @@ vl53l4cd_err_t vl53l4cd_power_reset(const vl53l4cd_t *device)
 {
     // Verifica i parametri
     if (!device || !device->platform || !device->platform->xshut_set_level ||
-        !device->platform->delay_ms)
+        !device->platform->update_address || !device->platform->delay_ms)
         return VL53L4CD_ERR_INVALID_ARG;
 
     // Imposta il pin xshut su LOW (disabilita l'alimentazione)

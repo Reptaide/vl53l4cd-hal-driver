@@ -16,9 +16,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VL53L4CD_I2C_MIN_ADDRESS   0x08U   // Primo indirizzo I2C non riservato
-#define VL53L4CD_I2C_MAX_ADDRESS   0x77U   // Ultimo indirizzo I2C non riservato
-#define VL53L4CD_I2C_MAX_SCL_SPEED 400000U // Velocità massima del bus I2C in Hz
+#define VL53L4CD_I2C_DEFAULT_ADDRESS 0x29U   // Indirizzo I2C dopo ogni accensione
+#define VL53L4CD_I2C_MIN_ADDRESS     0x08U   // Primo indirizzo I2C non riservato
+#define VL53L4CD_I2C_MAX_ADDRESS     0x77U   // Ultimo indirizzo I2C non riservato
+#define VL53L4CD_I2C_MAX_SCL_SPEED   400000U // Velocità massima del bus I2C in Hz
 
 #ifdef __cplusplus
 extern "C" {
@@ -168,26 +169,29 @@ extern "C" {
     vl53l4cd_err_t vl53l4cd_power_on(const vl53l4cd_t *device);
 
     /**
-     * @brief Spegne il dispositivo tramite il pin XSHUT. La configurazione e l'indirizzo I2C si
-     * perdono.
+     * @brief Spegne il dispositivo tramite il pin XSHUT.
+     *
+     * La configurazione si perde e l'indirizzo I2C torna a 0x29, anche nel driver.
      *
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi o pin non configurato.
-     * @retval VL53L4CD_ERR_FAIL        Errore di impostazione del pin di alimentazione.
+     * @retval VL53L4CD_ERR_FAIL        Errore di impostazione del pin o dell'indirizzo I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo di attesa del bus I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_power_off(const vl53l4cd_t *device);
 
     /**
      * @brief Spegne e riaccende il dispositivo tramite il pin XSHUT.
      *
-     * Dopo ogni accensione il dispositivo ha l'indirizzo I2C 0x29 e va inizializzato con
-     * vl53l4cd_init_core.
+     * La configurazione si perde e l'indirizzo I2C torna a 0x29, anche nel driver. Il dispositivo
+     * va inizializzato con vl53l4cd_init_core.
      *
      * @param[in] device                Dispositivo VL53L4CD.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi o pin non configurato.
-     * @retval VL53L4CD_ERR_FAIL        Errore di impostazione del pin di alimentazione.
+     * @retval VL53L4CD_ERR_FAIL        Errore di impostazione del pin o dell'indirizzo I2C.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo di attesa del bus I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_power_reset(const vl53l4cd_t *device);
 

@@ -57,13 +57,14 @@ extern "C" {
     /**
      * @brief Configura il pin di alimentazione (XSHUT) del dispositivo.
      *
-     * Spegne il dispositivo: accenderlo con vl53l4cd_power_on.
+     * Spegne il dispositivo, che torna all'indirizzo I2C 0x29: accenderlo con vl53l4cd_power_on.
      *
      * @param[in] device                Dispositivo VL53L4CD.
      * @param[in] xshut_pin             Pin di alimentazione.
      * @retval VL53L4CD_ERR_OK          Successo.
      * @retval VL53L4CD_ERR_INVALID_ARG Parametri non validi.
      * @retval VL53L4CD_ERR_FAIL        Errore nella configurazione del pin.
+     * @retval VL53L4CD_ERR_TIMEOUT     Tempo massimo di attesa del bus I2C scaduto.
      */
     vl53l4cd_err_t vl53l4cd_hal_setup_xshut(vl53l4cd_t *device, const gpio_num_t xshut_pin);
 

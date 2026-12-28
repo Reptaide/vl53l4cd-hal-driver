@@ -277,7 +277,8 @@ vl53l4cd_err_t vl53l4cd_hal_setup_xshut(vl53l4cd_t *device, const gpio_num_t xsh
 
     hal->xshut_pin = xshut_pin;
 
-    return VL53L4CD_ERR_OK;
+    // Da spento il dispositivo perde l'indirizzo I2C impostato
+    return update_i2c_address(hal, VL53L4CD_I2C_DEFAULT_ADDRESS);
 }
 
 vl53l4cd_err_t vl53l4cd_hal_setup_int(vl53l4cd_t *device, const gpio_num_t int_pin)
